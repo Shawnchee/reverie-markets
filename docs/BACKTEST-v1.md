@@ -109,3 +109,7 @@ Note: PRD §4 sets the zone at vault launch; v1's per-roll re-anchoring was a de
 | PUMP-USDC | 1.5 | 15–35% | yes | −$30 | −$76 | +$172 |
 
 Reproduce: `git checkout 170f2bc && pnpm install && pnpm backtest` (keyless, from `data/cache`).
+
+## Known data issue (found 2 Dec 2026, after this run)
+
+BONK-USDC hourly candles still contain wicks above the $50 dust threshold. Three of 25 weekly windows have single-hour moves of 116%, 148% and 66%, so the trailing 7-day σ in those weeks was 1,231%, 1,517% and 691% annualised (other weeks: 70–209%). Over the whole window, BONK vol measured from 1-hour returns is 417%, against 93% from 24-hour and 100% from 168-hour returns. JUP, MET and PUMP do not show this (1h, 24h and 168h vol agree within about 15%). In those BONK weeks the policy saw an inflated σ, which pushes z down and favours deploying. The pre-registered results above are left unchanged; this note is the disclosure.
