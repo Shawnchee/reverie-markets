@@ -9,6 +9,7 @@
     "keeper": "pnpm --filter @reverie/keeper dev",
     "app": "pnpm --filter @reverie/app dev",
     "backtest": "pnpm --filter @reverie/scripts backtest",
-    "backtest:v2": "pnpm --filter @reverie/scripts backtest:v2"
+    "backtest:v2": "pnpm --filter @reverie/scripts backtest:v2",
+    "screen": "pnpm --filter @reverie/scripts screen"
   }
 }
