@@ -24,14 +24,14 @@ export interface CoinConfig {
   note?: string;
 }
 
-// Pyth ids from Hermes /v2/price_feeds and the devnet accounts checked on 2–3 Dec (PRD §7).
+// Pyth ids from Hermes /v2/price_feeds (Crypto.<SYM>/USD, looked up 3 Dec) and the devnet accounts checked on 2–3 Dec (PRD §7).
 export const COINS: CoinConfig[] = [
   { symbol: "SOL", coinId: "solana", mint: "So11111111111111111111111111111111111111112", pythFeedId: "ef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d", pythDevnetAccount: "7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE", note: "reference token" },
   { symbol: "JUP", coinId: "jupiter-exchange-solana", mint: "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN", pythFeedId: "0a0408d619e9380abad35060f9192039ed5042fa6f82301d0e48bb52be830996", pythDevnetAccount: "7dbob1psH1iZBS7qPsm3Kwbf5DzSXK8Jyg31CTgTnxH5", note: "first vault" },
   { symbol: "PUMP", coinId: "pump-fun", mint: "pumpCmXqMfrsAkQ5r49WcJnRayYRqmXz6ae8H7H9Dfn", pythFeedId: "7a01fca212788bba7c5bf8c9efd576a8a722f070d2c17596ff7bb609b8d5c3b9", pythDevnetAccount: "HMm3GPbdnqGwbkTnUUqCFsH8AMHDdEC3Lg8gcPD3HJSH", note: "stretch vault" },
-  { symbol: "BONK", coinId: "bonk", mint: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263", pythDevnetAccount: "DBE3N8uNjhKPRHfANdwGvCZghWXyLPdqdSbEW2XFwBiX" },
-  { symbol: "MET", coinId: "meteora", mint: "METvsvVRapdj9cFLzq4Tr43xK4tAjQfwX76z3n6mWQL", pythDevnetAccount: "ApN7pa6MH2WmuZFXwi5PxMb4bSwRLDthbVSuWaiSMWyR" },
-  { symbol: "TSLAx", coinId: "tesla-xstock", mint: "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB", note: "tokenized stock" },
+  { symbol: "BONK", coinId: "bonk", mint: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263", pythFeedId: "72b021217ca3fe68922a19aaf990109cb9d84e9ad004b4d2025ad6f529314419", pythDevnetAccount: "DBE3N8uNjhKPRHfANdwGvCZghWXyLPdqdSbEW2XFwBiX" },
+  { symbol: "MET", coinId: "meteora", mint: "METvsvVRapdj9cFLzq4Tr43xK4tAjQfwX76z3n6mWQL", pythFeedId: "0292e0f405bcd4a496d34e48307f6787349ad2bcd8505c3d3a9f77d81a67a682", pythDevnetAccount: "ApN7pa6MH2WmuZFXwi5PxMb4bSwRLDthbVSuWaiSMWyR" },
+  { symbol: "TSLAx", coinId: "tesla-xstock", mint: "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB", pythFeedId: "47a156470288850a440df3a6ce85a55917b813a19bb5b31128a33a986566a362", note: "tokenized stock" },
 ];
 
 export const coinBySymbol = (s: string) => COINS.find((c) => c.symbol.toLowerCase() === s.toLowerCase());
