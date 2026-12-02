@@ -38,7 +38,7 @@ Example of a put credit spread: ETH at $2,600, sell the $2,500 put and buy the $
 **Spread exposure cap:** a spread vault sells at most 25% of its collateral's worth of max loss per week. A fully used spread can lose the whole vault in one bad week; the cap means it can't.
 
 **Underlyings:**
-- **JUP** is the first vault: long-tail, CoinGecko history back to 2024, and a Pyth devnet feed updated every few minutes.
+- **JUP** is the first vault: long-tail, CoinGecko history back to 2024, and a sponsored Pyth devnet feed (updated irregularly, ~40 min stale on 3 Dec, so we post fresh Hermes updates).
 - **SOL** is the reference token and the only covered-call candidate (WSOL in Lend works on devnet).
 - **PUMP** is the stretch: its Pyth devnet feed is stale, so we would post updates ourselves.
 
@@ -92,7 +92,7 @@ CoinGecko has no implied vol, no Greeks and no options data. We compute them fro
 | Feed | Devnet account | Age when checked |
 |---|---|---|
 | SOL/USD | `7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE` | 33 s |
-| JUP/USD | `7dbob1psH1iZBS7qPsm3Kwbf5DzSXK8Jyg31CTgTnxH5` | 387 s |
+| JUP/USD | `7dbob1psH1iZBS7qPsm3Kwbf5DzSXK8Jyg31CTgTnxH5` | 387 s (2,221–2,601 s on 3 Dec) |
 | BONK/USD | `DBE3N8uNjhKPRHfANdwGvCZghWXyLPdqdSbEW2XFwBiX` | ~15 days (stale) |
 | PUMP/USD | `HMm3GPbdnqGwbkTnUUqCFsH8AMHDdEC3Lg8gcPD3HJSH` | ~15 days (stale) |
 | MET/USD | `ApN7pa6MH2WmuZFXwi5PxMb4bSwRLDthbVSuWaiSMWyR` | ~68 days (stale) |
