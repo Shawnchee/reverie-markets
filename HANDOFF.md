@@ -74,7 +74,11 @@ Track lens: **"are the numbers right, and is the risk handled?"**
 - **Pyth read in the program: done** (`docs/SPIKE-2026-12-03.md`). `check_price` uses `pyth-solana-receiver-sdk` 2.0.0 (builds with Anchor 1.2.1); owner, discriminator, feed id, Full, age and confidence checks proven on devnet, with each rejection case. Program upgraded on devnet. Kill switch not needed.
 - **Finding:** the sponsored JUP devnet feed was ~40 min stale. The keeper and settlers must post a fresh Hermes update in the same transaction (9 Dec work).
 - **Pricing engine: done** in `packages/core/src/pricing/`: close-to-close and Parkinson vol, `pricingSigma` = max(RV7, RV30), vol cone, Black-Scholes call/put with delta, gamma, vega, theta, rho, N(d2)/N(−d2), and `quoteSeries` for put, put spread, call spread with `payoutAtExpiry`. 19 tests: hand-computed ATM case, Hull's published examples, put-call parity, finite-difference Greeks, Monte Carlo check.
-- **Still open from 3–4 Dec:** CoinGecko coin-level fetch for JUP, SOL, PUMP (feed `pricingSigma`) and the screener.
+- **CoinGecko coin fetch: done.** `pnpm fetch:cg` (needs the key) writes `data/cache/coins/<sym>/` for SOL, JUP, PUMP, BONK, MET, TSLAx: 365 days hourly prices, 30 days hourly OHLC, CEX ±2% depth, on-chain pools, token info (56 calls). The old DLMM pool fetch is now `fetch:pools`.
+- **Screener: done.** `pnpm screen` (keyless, reads the cache) writes `data/screener.json` and `docs/SCREENER.md`. Thresholds are in `SCREEN_POLICY`, labelled as our policy; reviewed with Fable. Result: SOL, JUP, PUMP, BONK, MET pass; **TSLAx fails** (mint and freeze authority; 9.3× variance per hour in US equity hours vs 1.7–1.9× for crypto). Vault cap = 5% of CEX ±2% depth as underlying notional (JUP ≈ $364k puts). Out-of-sample model check (10% weekly move): JUP model 23.8% vs 17.3% happened; BONK 23.4% vs 26.1%, the closest to under-priced, just under the 3-point warning line (not tuned).
+- **Data caveats:** CoinGecko gives no trust score on tickers (null), so depth is not trust-filtered; honeypot flag is "unknown" for all (shown as a warning, never a pass); depth is one snapshot.
+- **Fixed:** `packages/core` `pnpm test` skipped root-level test files; now runs all 63.
+- **Pyth feed ids** for BONK, MET, TSLAx added from Hermes (BONK and MET do have feeds).
 
 ## 5. Next jobs (PRD §14)
 

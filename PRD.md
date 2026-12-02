@@ -197,7 +197,7 @@ reverie-markets/
 |---|---|---|
 | 2 Dec | Pivot decided; PRD v2; Pyth devnet + WSOL Lend checks; illustrative put vs limit | |
 | 3 Dec | Pyth `PriceUpdateV2` read spike inside our program (JUP feed); pricing engine in core | Pyth read not working by end of 4 Dec → a keeper-posted price account behind the same checks, labelled "trusted devnet oracle" |
-| 4 Dec | Pricing engine + Greeks + screener; `fetch:cg` for JUP, SOL, PUMP | |
+| 4 Dec | Pricing engine + Greeks + screener; `fetch:cg` for JUP, SOL, PUMP (done 3 Dec, plus BONK, MET, TSLAx) | |
 | 5–6 Dec | Program: vault, shares, Lend accounting, `open_series`, `buy` | |
 | 7–8 Dec | `settle`, `claim`, guards; LiteSVM tests | Settlement not solid by 8 Dec → put only, spreads cut |
 | 9 Dec | Keeper + taker bot; devnet epochs end to end | |
