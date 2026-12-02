@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "fetch:cg": "tsx src/fetch-cg.ts"
+    "fetch:cg": "tsx src/fetch-cg.ts",
+    "backtest": "tsx src/backtest.ts"
   },
   "dependencies": {
     "@anchor-lang/core": "1.2.1",

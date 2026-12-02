@@ -7,6 +7,7 @@
     "test": "pnpm -r --if-present test",
     "fetch:cg": "pnpm --filter @reverie/scripts fetch:cg",
     "keeper": "pnpm --filter @reverie/keeper dev",
-    "app": "pnpm --filter @reverie/app dev"
+    "app": "pnpm --filter @reverie/app dev",
+    "backtest": "pnpm --filter @reverie/scripts backtest"
   }
 }
