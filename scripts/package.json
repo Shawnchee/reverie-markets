@@ -9,7 +9,8 @@
     "backtest:v2": "tsx src/backtest-v2.ts",
     "spike:pyth": "tsx src/spike-pyth.ts",
     "fetch:pools": "tsx src/fetch-cg.ts",
-    "screen": "tsx src/screen.ts"
+    "screen": "tsx src/screen.ts",
+    "fixtures": "tsx src/dump-lend-fixtures.ts"
   },
   "dependencies": {
     "@anchor-lang/core": "1.2.1",

@@ -1,0 +1,20 @@
+{
+ "cluster": "devnet",
+ "slot": 528740985,
+ "fetchedAt": "2026-12-02T17:34:51.251Z",
+ "accounts": {
+  "usdc_mint": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",
+  "f_token_mint": "2Wx1tTo8PkTP95NyKoFNPTtcLnYaSowDkExwbHDKAZQu",
+  "claim_account": "dUnUR9XxaVWZo5FUi5DGqsMWfAzYPdtgkuiDbPLLtYX",
+  "lending_admin": "DeF2BVMjWdCamK71nqBZ7uzQkLeW9MJ6C7zoCKLJXEmW",
+  "lending": "98Uy7eonumvRbhQvP5Jt7B3WjNqpndioMF99xvR7sDVa",
+  "supply_token_reserves_liquidity": "644Eh222dNe1V6sSRkYHBcdpxfjtxBBptAJ6mZujRRNo",
+  "lending_supply_position_on_liquidity": "B5JAZXGKaZfWsUrauprZVNQM7HwXN8AfKVTt25qtDKYV",
+  "rate_model": "CpSRFppSpkdPw7juvRpSxwVyZMN3y8g7cHXCbrc3MBUs",
+  "lend_vault": "CWFPa1gcDqGyeTHTmdbhGjCnQv7eRfdhnBpZKFzNr1R2",
+  "liquidity": "DFHSbFzMU67yHK9yLsLBLso7aEnzrB4ZQR7KBujmSU3M",
+  "rewards_rate_model": "GGtryeuwjcWoG6zg4Xi1vUJN1xRhypms4xt129BKTUxt",
+  "program_lending": "7tjE28izRUjzmxC1QNXnNwcc4N82CNYCexf3k8mw67s3",
+  "program_liquidity": "5uDkCoM96pwGYhAUucvCzLfm5UcjVRuxz6gH81RnRBmL"
+ }
+}

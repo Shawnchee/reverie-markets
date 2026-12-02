@@ -10,3 +10,5 @@ target/
 data/cache/raw/
 test-ledger/
 *.tsbuildinfo
+tests/fixtures/lend/programs/
+tests/program/target/
