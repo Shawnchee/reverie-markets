@@ -6,7 +6,8 @@
   "scripts": {
     "fetch:cg": "tsx src/fetch-cg.ts",
     "backtest": "tsx src/backtest.ts",
-    "backtest:v2": "tsx src/backtest-v2.ts"
+    "backtest:v2": "tsx src/backtest-v2.ts",
+    "spike:pyth": "tsx src/spike-pyth.ts"
   },
   "dependencies": {
     "@anchor-lang/core": "1.2.1",
