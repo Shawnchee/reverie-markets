@@ -36,6 +36,20 @@ Annualised (sum over all weeks / $10,000 × 52 / weeks). In each week, put − l
 | BONK | 0% | +120.8% / +159.9% | −120.0% (both) | +134.6% | −13.8% / +25.3% |
 | PUMP | 0% | +132.8% / +175.8% | −187.7% (both) | +173.1% | −40.4% / +2.7% |
 
+## Limit order vs put vs put spread
+
+Put spread: sell the put 10% below, buy the put 20% below. At most 25% of the vault is at risk per week (PRD §4); the whole $10,000 sits in Lend. "Total" = annualised mean weekly P&L including token moves. "Income" = what the money earns while waiting.
+
+| Token | Limit order: income / total / worst week | Put (10% below): total @1.0× / @0.75× / worst week / weeks beat limit | Put spread (10%/20%, 25% at risk): total @1.0× / @0.75× / worst week / weeks beat limit |
+|---|---|---|---|
+| SOL | 0% / +9.7% / −17.5% | +19.6% / +6.3% / −17.1% / 123/143 | +31.2% / +5.1% / −24.6% / 109/143 |
+| JUP | 0% / +31.0% / −20.7% | +35.3% / +6.1% / −20.0% / 118/143 | +30.4% / −19.4% / −23.5% / 93/143 |
+| BONK | 0% / +14.7% / −29.2% | +40.0% / +0.9% / −28.1% / 114/143 | +33.1% / −27.8% / −23.2% / 99/143 |
+| PUMP | 0% / −14.5% / −31.6% | −11.8% / −54.9% / −26.5% / 51/67 | −35.0% / −101.4% / −20.3% / 38/67 |
+
+- The spread at a 25% cap sells about 2.25× as many units as the put, so it is more sensitive to the premium level: better on SOL at 1.0×, much worse everywhere at 0.75×.
+- Its worst week is capped near −25% by design; the put's worst week depends on the crash size.
+
 ## Why
 
 - **The put collects small, steady income and gives up the rebound.** When price dips below K during the week and then recovers, the limit order keeps the token's bounce. The put earns nothing extra.
