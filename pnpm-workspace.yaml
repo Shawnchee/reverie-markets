@@ -1,0 +1,11 @@
+packages:
+  - packages/*
+  - keeper
+  - app
+  - scripts
+  - tests
+allowBuilds:
+  esbuild: true
+  bigint-buffer: true
+  bufferutil: true
+  utf-8-validate: true

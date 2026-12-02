@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+keys/
+*.json.key
+node_modules/
+target/
+.next/
+.DS_Store
+data/cache/raw/
+test-ledger/
+*.tsbuildinfo
