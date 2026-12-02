@@ -45,7 +45,7 @@ Annualised (sum over all weeks / $10,000 × 52 / weeks). In each week, put − l
 
 ## What this means for the product
 
-- Reverie does not claim to beat a limit order. It sells income on waiting money, at a cost that is shown to the user: no rebound, and the full crash.
+- The claim is narrow: sold at the full model price or better, the put beat a limit order on average in this history. The cost is shown to the user: no rebound, and the full crash. Past results; four tokens; modelled premium.
 - **The vault refuses to sell below the model price (premium floor ≥ 1.0×).** At lower prices, history says the depositor is underpaid.
 
 Reproduce: `cd scripts && npx tsx src/put-vs-limit.ts` (needs `COINGECKO_API_KEY`; responses are cached under `data/cache/raw`, which is gitignored).
