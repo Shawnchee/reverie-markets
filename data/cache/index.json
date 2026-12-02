@@ -1,0 +1,96 @@
+{
+  "attribution": "Data by CoinGecko API",
+  "updatedAt": "2026-12-02T13:31:16.757Z",
+  "pools": [
+    {
+      "slug": "bonk-usdc",
+      "pool": "31p1hptjhFo6ZD8oBqkfutNXQKGGPyi7YcEAfsyKW777",
+      "hourCandles": 4006,
+      "hourSpan": [
+        "2026-06-02T14:00:00.000Z",
+        "2026-12-02T13:00:00.000Z"
+      ],
+      "minuteCandles": 34964,
+      "minuteSpan": [
+        "2026-05-06T13:47:00.000Z",
+        "2026-12-02T13:18:00.000Z"
+      ],
+      "recentTrades": 300,
+      "tvlUsd": 205831.4297,
+      "vol24hUsd": 2871173.17620041,
+      "fetchedAt": "2026-12-02T13:26:37.863Z"
+    },
+    {
+      "slug": "jup-usdc",
+      "pool": "HfgjZDmexhFVD28Vkb1NbQwWeXP3uDcVTLPjSGHmRHhL",
+      "hourCandles": 4297,
+      "hourSpan": [
+        "2026-06-02T14:00:00.000Z",
+        "2026-12-02T13:00:00.000Z"
+      ],
+      "minuteCandles": 68915,
+      "minuteSpan": [
+        "2026-05-06T13:27:00.000Z",
+        "2026-12-02T13:24:00.000Z"
+      ],
+      "recentTrades": 300,
+      "tvlUsd": 218496.9865,
+      "vol24hUsd": 168233.616107446,
+      "fetchedAt": "2026-12-02T13:27:09.977Z"
+    },
+    {
+      "slug": "met-usdc",
+      "pool": "5hbf9JP8k5zdrZp9pokPypFQoBse5mGCmW6nqodurGcd",
+      "hourCandles": 4374,
+      "hourSpan": [
+        "2026-06-02T14:00:00.000Z",
+        "2026-12-02T13:00:00.000Z"
+      ],
+      "minuteCandles": 91951,
+      "minuteSpan": [
+        "2026-05-06T13:30:00.000Z",
+        "2026-12-02T13:27:00.000Z"
+      ],
+      "recentTrades": 300,
+      "tvlUsd": 1072616.067,
+      "vol24hUsd": 365336.149899216,
+      "fetchedAt": "2026-12-02T13:28:20.788Z"
+    },
+    {
+      "slug": "pump-usdc",
+      "pool": "88LoXa6pK8RjStugRxTwz3scTHMc986y7xE1DLNbwfPy",
+      "hourCandles": 4227,
+      "hourSpan": [
+        "2026-06-02T14:00:00.000Z",
+        "2026-12-02T13:00:00.000Z"
+      ],
+      "minuteCandles": 41307,
+      "minuteSpan": [
+        "2026-05-06T13:34:00.000Z",
+        "2026-12-02T13:15:00.000Z"
+      ],
+      "recentTrades": 300,
+      "tvlUsd": 140428.4545,
+      "vol24hUsd": 98334.7022189451,
+      "fetchedAt": "2026-12-02T13:29:36.286Z"
+    },
+    {
+      "slug": "tslax-usdc",
+      "pool": "BCZLEgknvcyCsJ9ERRN38U4gBTNn4ftU11fEtV3XHnK2",
+      "hourCandles": 1142,
+      "hourSpan": [
+        "2026-06-02T14:00:00.000Z",
+        "2026-12-02T10:00:00.000Z"
+      ],
+      "minuteCandles": 4271,
+      "minuteSpan": [
+        "2026-05-06T13:45:00.000Z",
+        "2026-12-02T10:50:00.000Z"
+      ],
+      "recentTrades": 182,
+      "tvlUsd": 4010.1837,
+      "vol24hUsd": 3597.9804675138,
+      "fetchedAt": "2026-12-02T13:30:50.715Z"
+    }
+  ]
+}
