@@ -61,6 +61,14 @@ Track lens: **"are the numbers right, and is the risk handled?"**
   - `spike-*.ts`
 - `docs`: `SPIKE-2026-12-02.md`, `BACKTEST-v1.md`, `BACKTEST-v2.md`, `PUT-VS-LIMIT.md`.
 
+## 4b. Status at end of 2 Dec (last commit `be27bd1`, all pushed to the private GitHub repo `Shawnchee/reverie-markets`)
+
+- Pivot decided and written: PRD v2 (options vaults), this handoff.
+- Proven on devnet: vault-PDA Lend CPI (USDC); WSOL Lend deposit/withdraw (wallet level); Pyth SOL and JUP feeds fresh.
+- Evidence written: `docs/PUT-VS-LIMIT.md`. A limit order earns 0% while waiting. At the full model premium (1.0×), a weekly put 10% below price beat it on all four tokens (+2.7% to +25.3% a year); at 0.75× it lost on all four. A 10%/20% put spread (25% at risk) did better than the put on SOL at 1.0× and worse everywhere at 0.75×. Illustrative, not pre-registered; modelled premium.
+- The user decided: **no backtest** for the options product; CoinGecko = pricing engine + screener; on-chain premium floor ≥ 1.0× model.
+- Not started: Pyth read in the program, pricing engine, new program instructions, keeper, taker bot, app.
+
 ## 5. Next jobs (PRD §14)
 
 1. **3 Dec:** in the program, read a Pyth `PriceUpdateV2` account. Check:
