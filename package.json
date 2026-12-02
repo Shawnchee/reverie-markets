@@ -8,6 +8,7 @@
     "fetch:cg": "pnpm --filter @reverie/scripts fetch:cg",
     "keeper": "pnpm --filter @reverie/keeper dev",
     "app": "pnpm --filter @reverie/app dev",
-    "backtest": "pnpm --filter @reverie/scripts backtest"
+    "backtest": "pnpm --filter @reverie/scripts backtest",
+    "backtest:v2": "pnpm --filter @reverie/scripts backtest:v2"
   }
 }
