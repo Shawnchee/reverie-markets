@@ -1041,7 +1041,8 @@
           "name": "liquidity_program",
           "relations": [
             "lending_admin"
-          ]
+          ],
+          "writable": true
         },
         {
           "name": "rewards_rate_model"
@@ -1142,7 +1143,8 @@
           "name": "liquidity_program",
           "relations": [
             "lending_admin"
-          ]
+          ],
+          "writable": true
         },
         {
           "name": "rewards_rate_model"
