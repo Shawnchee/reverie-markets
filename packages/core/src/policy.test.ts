@@ -39,3 +39,18 @@ test("decide: deploy below 1.0, park above 1.5, hold in between (hysteresis)", (
   assert.equal(decide("parked", { ...base, price: 0.95 }).mode, "deployed"); // inside the zone
   assert.throws(() => decide("parked", at(1), { ...DEFAULT_POLICY, zPark: 0.5 }));
 });
+
+test("v2 look-ahead H = 24 h (σ 0.01, zone top 90): P 100 park, 94.5 deploy, 96 hold", () => {
+  const p = { ...DEFAULT_POLICY, lookaheadHours: 24 };
+  const at = (price: number, prev: "parked" | "deployed", hoursToRoll = 160) => decide(prev, { price, zoneHi: 90, sigma: 0.01, hoursToRoll }, p);
+  // ln(100/90) / (0.01·√24) = 0.1053605 / 0.0489898 = 2.1507
+  close(at(100, "deployed").z, Math.log(100 / 90) / (0.01 * Math.sqrt(24)));
+  assert.equal(at(100, "deployed").mode, "parked");
+  assert.ok(Math.abs(at(94.5, "parked").z - 0.996) < 1e-3);
+  assert.equal(at(94.5, "parked").mode, "deployed");
+  assert.ok(Math.abs(at(96, "parked").z - 1.317) < 1e-3);
+  assert.equal(at(96, "parked").mode, "parked");
+  assert.equal(at(96, "deployed").mode, "deployed");
+  // H no longer depends on time to roll
+  assert.equal(at(100, "parked", 160).z, at(100, "parked", 5).z);
+});

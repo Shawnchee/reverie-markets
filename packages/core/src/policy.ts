@@ -2,7 +2,8 @@
 //
 //   z = ln(P / hi) / (σ · √H)
 //   P  = current price (on-chain active bin price live; candle close in backtests)
-//   hi = top of the buy zone, σ = realised volatility per √hour, H = hours to the next roll
+//   hi = top of the buy zone, σ = realised volatility per √hour,
+//   H = fixed look-ahead (v2, 24 h) or hours to the next roll (v1)
 // Deploy the main tranche when z < zDeploy; park it when z > zPark; in between keep the current
 // state (hysteresis). The resting tranche is always deployed.
 //
@@ -18,6 +19,9 @@ export interface PolicyParams {
   restingFraction: number;
   /** Look-back for realised volatility, in hours. */
   volWindowHours: number;
+  /** v2: fixed look-ahead H in hours ("can price reach the zone before the keeper acts again?").
+   * When unset, H = hours left to the roll (v1 behaviour, kept so v1 can be reproduced). */
+  lookaheadHours?: number;
 }
 
 /** Pre-registered defaults from the PRD (2 Dec 2026). Do not tune these to the backtest silently. */
@@ -78,7 +82,8 @@ export function decide(
   p: PolicyParams = DEFAULT_POLICY,
 ): Decision {
   if (p.zPark < p.zDeploy) throw new Error("zPark must be >= zDeploy");
-  const z = zScore(input.price, input.zoneHi, input.sigma, input.hoursToRoll);
+  const hours = p.lookaheadHours ?? input.hoursToRoll;
+  const z = zScore(input.price, input.zoneHi, input.sigma, hours);
   let mode: Mode = prev;
   let reason: string;
   if (z < p.zDeploy) {

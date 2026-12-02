@@ -60,3 +60,45 @@ export const SENSITIVITY = {
   ],
   payBinArrayRent: [false, true],
 };
+
+// ---------------------------------------------------------------------------------------------
+// v2: DISCLOSED SECOND ITERATION. Designed on 2 Dec 2026 AFTER the author had seen v1's P&L
+// (docs/BACKTEST-v1.md). Committed before any v2 run. There will be no v3.
+// Three changes, each traced to the PRD or to the z arithmetic:
+//   1. Zone fixed at vault LAUNCH and carried across rolls (PRD §4 / §11; v1 re-anchored per roll).
+//   2. H = fixed 24 h look-ahead instead of time-to-roll (v1's σ√168h > ln(1/0.9), so it always deployed).
+//   3. 4-week season; DLMM reverses fills within a week; token held at a roll is assigned (kept, never
+//      re-offered) and the remaining USDC is re-placed strictly below the active bin (PRD §4 step 5).
+// Success criterion, written before running: the median per-cohort (Reverie − set-and-forget) end value
+// is > 0 in at least 3 of 4 pools. Reverie vs Lend-only is reported next to it, whatever it shows.
+
+export type Assignment = "atRoll" | "onFill";
+
+export interface SeasonParams extends BacktestParams {
+  zoneAnchor: "launch";
+  seasonRolls: number;
+  launchEveryHours: number;
+  /** atRoll = on-chain design. onFill = keeper pulls filled bins at the next hourly check (BACKTEST ONLY, not implemented on-chain). */
+  assignment: Assignment;
+}
+
+export const PREREGISTERED_V2: SeasonParams = {
+  ...PREREGISTERED,
+  policy: { ...DEFAULT_POLICY, lookaheadHours: 24 },
+  zoneAnchor: "launch",
+  seasonRolls: 4,
+  launchEveryHours: 168,
+  assignment: "atRoll",
+};
+
+export const SUCCESS_CRITERION_V2 = { metric: "median per-cohort (reverie - setAndForget) end value", threshold: 0, minPools: 3, ofPools: 4 };
+
+/** v2 sensitivity: two axes only. Bin-array rent is reported as a line item both ways, not a grid axis. */
+export const SENSITIVITY_V2 = {
+  zones: [
+    { top: 0.05, bottom: 0.15 },
+    { top: 0.1, bottom: 0.25 },
+    { top: 0.15, bottom: 0.35 },
+  ],
+  assignment: ["atRoll", "onFill"] as Assignment[],
+};
