@@ -1,267 +1,235 @@
 # Reverie Markets: PRD
 
-**Put idle capital to work.**
+**Options vaults for long-tail Solana tokens, priced from CoinGecko data, with collateral earning in Jupiter Lend.**
 
-Status: draft v1, 2 Dec 2026. Target: *Long Tail: a Coingecko API Hackathon on Solana*, Trading & Financial Markets track. Deadline 15 Dec 2026, 23:59 UTC. We plan to submit by midday UTC on 15 Dec.
+Status: draft v2, 2 Dec 2026. It replaces v1, the DLMM dip-buying vault; see §16 for why. Target: *Long Tail: a Coingecko API Hackathon on Solana*, Trading & Financial Markets track. Deadline 15 Dec 2026, 23:59 UTC. We plan to submit by midday UTC on 15 Dec.
 
 ---
 
 ## 1. One-line summary
 
-Reverie is a USDC vault on Solana that buys long-tail tokens on dips. While the price is far away, the USDC earns interest in Jupiter Lend. When the price comes near, the vault places a one-sided Meteora DLMM range below it. The range fills on the way down and earns real trading fees as price passes through it. CoinGecko data picks the pool, sizes the range, decides when deploying pays, and backtests the policy on real pool history.
+Reverie is option-selling infrastructure for tokens that have no options market. A depositor puts USDC in a vault that sells one weekly option series. The series is a cash-secured put, a put credit spread or a call credit spread. The collateral earns interest in Jupiter Lend the whole time. The premium is set by a pricing engine that runs Black-Scholes on CoinGecko realised volatility. The program enforces a minimum premium, Pyth settles the series in USDC, and every number shown says whether it is a model, devnet or simulated.
 
 ## 2. The problem
 
-A trader who wants to "buy BONK if it dips 15%" has three choices today. None of them is good:
-
-| Option | What goes wrong |
-|---|---|
-| Plain limit order | Earns nothing while it waits, maybe for weeks. |
-| One-sided DLMM range (do it yourself) | Earns nothing while price is out of range. You have to watch it, move it and pay rent every time you do. You don't know if it beats a limit order. |
-| Leave USDC in Jupiter Lend | Earns about 3–4%, but never buys the dip. |
-
-A one-sided range below price is economically a **cash-secured put** with a reversible fill: it buys as price falls, it sells back if price recovers, and the "premium" is the swap fees. Like any short option it is worth holding only when it is paid enough. Nobody shows the user when that is true.
+- Long-tail tokens such as JUP, PUMP or BONK have no listed options. Holders and traders cannot sell volatility on them, and nobody quotes a fair price.
+- Without an options market there is no implied volatility. The only pricing input is the token's own price history, and that is what CoinGecko has.
+- USDC waiting to buy a dip earns nothing in a limit order. Jupiter Lend pays about 3.65% but never buys.
 
 ## 3. Users
 
-- **Primary: a long-tail dip buyer** holding $50 to $50k USDC, who wants a target entry on a token such as BONK or JUP and would like the waiting money to earn.
-- **Secondary: a small treasury or DAO** with idle USDC and a standing plan to accumulate an ecosystem token.
+- **Depositor (option seller):** holds $50 to $50k USDC. Wants income on waiting money and accepts a defined risk: buying the token at the strike (put), or paying out up to the spread width.
+- **Buyer:** wants downside protection (buys a put) or a capped upside bet (buys a call spread) on a long-tail token. On devnet the only buyer is our own taker bot, labelled "simulated buyer".
+- **Integrator:** reads the pricing engine output (vol, model price, Greeks) through the app's API routes.
 
-## 4. What Reverie does
+## 4. Products
 
-1. **Deposit USDC** into a vault for one pool and one target zone, for example "BONK-USDC, buy zone 10–25% below the price at launch". The user gets vault shares.
-2. **Park.** While the price is far above the zone, the USDC sits in Jupiter Lend Earn.
-3. **Deploy.** When the price gets close enough (the rule is in §7), the keeper moves USDC into a one-sided DLMM range inside the zone. A resting tranche of 25% stays in the range at all times, so a sudden gap down still fills partly.
-4. **Fill and earn.** As price falls through the bins, the vault buys the token bin by bin and earns the pool fee on every bin crossed.
-5. **Reverse or hold.** If the price rebounds, the bins convert back to USDC with the fees kept, and the money is parked again. A fill that is still held at a roll stays in the vault as the token. That is the "assignment".
-6. **Roll and withdraw.** At each roll, queued withdrawals are paid **in kind**, pro rata: USDC plus any token held. No oracle is needed for this.
+All products are European, weekly and cash-settled in USDC. Collateral is USDC in Jupiter Lend.
 
-### Why not just use DLMM directly?
+| Product | What the vault sells | Depositor wins if | Collateral per unit | Max loss per unit |
+|---|---|---|---|---|
+| Cash-secured put | Put at K | Price ends above K | K | K − premium |
+| Put credit spread | Put at K1, buys put at K2 < K1 | Price ends above K1 | K1 − K2 | K1 − K2 − premium |
+| Call credit spread | Call at K1, buys call at K2 > K1 | Price ends below K1 | K2 − K1 | K2 − K1 − premium |
+| *Stretch:* covered call on SOL | Call at K, SOL collateral in Lend | Price ends below K | 1 SOL | the upside above K |
 
-| DIY on DLMM | Reverie |
-|---|---|
-| A range far from price earns $0 | The money earns in Lend until the range is worth placing |
-| Manual watching and moving | A keeper acts under on-chain limits |
-| You guess the pool and the range | CoinGecko data screens pools and sizes the range, with the evidence shown |
-| Rent per re-range (a new bin array costs about 0.075 SOL and is not refunded) is too much for small positions | The cost is shared across depositors |
-| No benchmark | A live and backtested scorecard: vault vs limit order vs set-and-forget DLMM vs Lend |
+Example of a put credit spread: ETH at $2,600, sell the $2,500 put and buy the $2,400 put. The vault locks $100 per ETH and earns the difference between the two premiums. Above $2,500 it keeps everything; below $2,400 it loses $100 minus that premium, and no more.
 
-Honest position: Kamino and HawkFi already automate DLMM ranges, and Meteora has native limit orders. Reverie's claim is narrower. It parks out-of-range money in Lend, it deploys only when the range is worth it, and it shows its numbers against the plain alternatives. Some pools and periods will lose to "just Lend". When they do, we show that.
+**Spread exposure cap:** a spread vault sells at most 25% of its collateral's worth of max loss per week. A fully used spread can lose the whole vault in one bad week; the cap means it can't.
 
-## 5. CoinGecko's role (core, not a widget)
+**Underlyings:**
+- **JUP** is the first vault: long-tail, CoinGecko history back to 2024, and a Pyth devnet feed updated every few minutes.
+- **SOL** is the reference token and the only covered-call candidate (WSOL in Lend works on devnet).
+- **PUMP** is the stretch: its Pyth devnet feed is stale, so we would post updates ourselves.
 
-| Job | Endpoint(s) | Plan | Checked |
-|---|---|---|---|
-| Pool universe and screening | `/onchain/pools/megafilter`, `/onchain/networks/solana/pools/{addr}`, `/onchain/networks/solana/tokens/{addr}/pools` | megafilter is Analyst | docs; pool endpoint seen live (public) |
-| Rug and concentration flags | `/onchain/networks/solana/tokens/{addr}/info` (GT score, mint/freeze authority, holder distribution), `top_holders` | top_holders is Analyst | docs |
-| Volatility for range sizing and the deploy rule | `/onchain/networks/solana/pools/{addr}/ohlcv/hour` (and `/minute`) | history from ~Sep 2021 on Analyst | minute candles seen live (public) |
-| Fee estimate (bin crossings) | `/ohlcv/minute`, `/pools/{addr}/trades`, `/trades/range` (≤30 days per call) | `/trades/range` is Analyst | last 300 trades seen live (public) |
-| Backtest, including dead pools | Pool OHLCV history | Analyst depth | docs |
-| Dashboard benchmark (limit order, hold) | Pool OHLCV, `/simple/price` | any | docs |
+## 5. How a vault works (one epoch)
 
-Rules:
+1. **Open window.** Users deposit or withdraw USDC at the exact NAV: Lend fTokens × the Lend exchange price, read on-chain. The vault gets internal shares (no SPL share mint). All idle USDC sits in Lend.
+2. **Open series (keeper).** The keeper reads Pyth spot (update ≤ 60 s old) and sets strikes from the vault's rule, e.g. put 10% below spot. It posts the ask: the premium per unit from the pricing engine (§6). The program checks:
+   - spot is fresh and its confidence is within the cap
+   - each strike is at least the vault's minimum distance from spot
+   - the ask is at least the on-chain floor (bps of max loss)
+   - quantity ≤ collateral ÷ max loss per unit (× 25% for spreads)
+3. **Buy (anyone).** The buyer pays premium × quantity in USDC. The program deposits it into Lend and records a `BuyerPosition`.
+4. **Settle (permissionless, after expiry).** Anyone posts a Pyth price update with `publish_time` in [expiry, expiry + 60 s]. The program computes payout per unit and reserves it. Hermes serves updates by timestamp, so a late settle still uses the price at expiry.
+5. **Claim (buyer).** The payout is withdrawn from Lend to the buyer.
+6. **Next epoch.** The window reopens. Premium and Lend interest stay in the vault and raise NAV per share.
 
-- **CoinGecko never settles or moves money by itself.** The keeper's final trigger reads the live on-chain pool price. CoinGecko is the brain (which pool, what range, how volatile, does it pay). The chain is the hands.
-- The key is **server-side only** (`COINGECKO_API_KEY`, header `x-cg-pro-api-key`, base `https://pro-api.coingecko.com/api/v3`). It is never committed, never logged and never sent to the browser.
+Epochs are weekly (Friday 08:00 UTC) by design. The devnet demo uses short epochs (e.g. 1 hour), labelled as such.
+
+## 6. CoinGecko's role (the pricing engine, not a widget)
+
+CoinGecko has no implied vol, no Greeks and no options data. We compute them from what it does have. Every endpoint below was checked live with the Analyst key on 2 Dec.
+
+| Job | Endpoint(s) | What we compute |
+|---|---|---|
+| Volatility | `/coins/{id}/ohlc/range` (hourly, 31 days per call), `/coins/{id}/market_chart/range` (hourly, 100 days per call, history from 2018) | Realised vol (7-day and 30-day close-to-close), Parkinson high/low vol, **vol cone** (today's vol vs its own history) |
+| Spot and cross-check | `/simple/price` | Reference price; the app flags any gap with Pyth above a threshold |
+| Intraday jumps | `/onchain/networks/solana/tokens/{addr}/ohlcv/{minute,hour}` | How often the token moves 10%+ in an hour (jump risk shown next to the model price) |
+| Market sentiment | `/derivatives/underlyings` (funding rate, open interest; SOL, PUMP and others have perps) | Shown beside the quote as context. **Not** used in the price |
+| Screener: liquidity | `/onchain/networks/solana/tokens/{addr}/pools`, `/coins/{id}/tickers?depth=true` | Max vault size; how hard the settlement price is to push |
+| Screener: token risk | `/onchain/.../tokens/{addr}/info` (mint/freeze authority, honeypot flag, GT score), `top_holders`, `holders_chart` | Pass/fail with reasons. A rejected token is part of the product |
+
+**Pricing rule (deterministic, one TypeScript module shared by the keeper and the app):**
+- σ = max(RV7, RV30), from CoinGecko hourly closes, annualised.
+- ask = Black-Scholes(spot, strike, time to expiry, σ, r = 0), for each leg of the series.
+- The app shows the ask with delta, gamma, theta, vega, the chance of expiring in the money (N(−d2) for a put), the break-even price, max loss and return on collateral. Every one is labelled **"model: Black-Scholes at realised vol, not a market price"**.
+- **Why the floor is ≥ 1.0× the model price:** in our illustrative history (`docs/PUT-VS-LIMIT.md`), a weekly put sold at 0.75× the model price lost to a plain limit order on average on all four tokens tested.
+
+**Rules**
+- CoinGecko never settles money. Pyth settles; CoinGecko prices, screens and cross-checks.
+- The key is server-side only (`COINGECKO_API_KEY`, header `x-cg-pro-api-key`). It is never committed, logged or sent to the browser.
 - Every screen with CoinGecko data shows **"Data by CoinGecko API"**.
-- **Judges without a key:** the repo ships a small set of timestamped cached responses (`data/cache/`), labelled as cached, plus `pnpm fetch:cg` to refresh them with your own key.
-- **Credit budget:** hourly candles over 6 months are about 5 calls per pool; minute candles over 7 months are about 300 calls per pool. Six pools come to about 2,000 calls, well under the 500k monthly limit. Everything is cached on disk.
-- **What CoinGecko does not have**, which we state in the app: option data or implied volatility; per-bin liquidity history; DLMM variable-fee history.
+- Judges without a key get timestamped cached responses in `data/cache/` (labelled as cached) and `pnpm fetch:cg` to refresh them.
+- Not available, and stated in the app: implied vol, skew, an options chain, and 5-minute or 1-minute history (Enterprise only).
 
-## 6. Solana integration
+## 7. Solana integration
 
-- **Anchor vault program**, our own code: holds USDC, issues shares, calls Jupiter Lend and Meteora DLMM, and enforces the keeper's limits.
-- **Jupiter Lend Earn**, by CPI from the vault: the parking leg for USDC.
-- **Meteora DLMM** (`lb_clmm`, `LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo`, same address on devnet): the range leg, owned by the vault PDA.
-- **Wallet flows:** deposit, request withdraw and claim, signed in Phantom or Solflare.
+- **Anchor vault program** (`programs/reverie_vault`), our own code: shares, epochs, series, settlement, and the keeper's limits.
+- **Jupiter Lend Earn** by CPI: all collateral and premium. Vault-PDA CPI is proven with USDC on devnet; WSOL works at wallet level on devnet.
+- **Pyth** pull oracle (`PriceUpdateV2`, receiver `rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ`). Devnet sponsored feeds checked on 2 Dec:
 
-We do not use **DLMM Pro** (beta, thin pools; fallback only), **DBC** (token launches, unrelated) or our own AMM (it would have no traders).
+| Feed | Devnet account | Age when checked |
+|---|---|---|
+| SOL/USD | `7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE` | 33 s |
+| JUP/USD | `7dbob1psH1iZBS7qPsm3Kwbf5DzSXK8Jyg31CTgTnxH5` | 387 s |
+| BONK/USD | `DBE3N8uNjhKPRHfANdwGvCZghWXyLPdqdSbEW2XFwBiX` | ~15 days (stale) |
+| PUMP/USD | `HMm3GPbdnqGwbkTnUUqCFsH8AMHDdEC3Lg8gcPD3HJSH` | ~15 days (stale) |
+| MET/USD | `ApN7pa6MH2WmuZFXwi5PxMb4bSwRLDthbVSuWaiSMWyR` | ~68 days (stale) |
 
-## 7. The policy (deterministic, one module shared by the keeper and the backtester)
+  Stale feeds can still settle: anyone can post a fresh update from Hermes through the receiver, which costs only devnet SOL. Helius is our RPC, not an oracle.
+- **Wallet flows:** deposit, withdraw and buy, signed in Phantom or Solflare.
 
-The same TypeScript code makes live decisions and runs the backtest, so the numbers the judges see come from the code that moves the money.
-
-**Inputs:** the on-chain active price `P`; the zone `[lo, hi]`; `σ`, the realised volatility of the pool price from CoinGecko hourly candles (7-day window, refreshed hourly); the horizon `H` (time to the next roll); the Lend APY (Jupiter Lend API); the pool's bin step and base fee.
-
-**Touch-distance rule:**
-- `z = ln(P / hi) / (σ·√H)`: how many standard moves away the zone is.
-- **Deploy** when `z < z_deploy` (default 1.0). **Park** when `z > z_park` (default 1.5); the gap between the two stops flip-flopping.
-- An out-of-range one-sided position earns exactly zero, so Lend wins whenever the touch chance is low.
-- The **resting tranche** (25%) never parks, which limits missed fills on a gap.
-
-**Fee model (bin crossings, no liquidity history needed):**
-- DLMM bins are constant-sum: price cannot pass through our bin without swapping all of it.
-- So each one-way crossing of a bin we hold pays about `fee × our liquidity in that bin`, whatever other LPs hold.
-- Crossings are counted from CoinGecko price paths.
-  - Lower bound: close-to-close path at the base fee.
-  - Upper bound: high/low path at base fee plus an assumed variable fee.
-- Fees are reported as a **band**, never as a single APR.
-
-**On-chain limits the keeper cannot break:**
-- Only the whitelisted pool.
-- The range must sit entirely below the active bin (one-sided bid), within a maximum bin count and within the vault's zone.
-- A cap on the deployed share.
-- Moves only between vault USDC, Lend and the vault's own position.
-- A guardian can pause.
-
-## 8. Backtester and screener
-
-**Backtester.** It replays a pool's real price path (CoinGecko) and compares, on the same path:
-
-| Strategy | Meaning |
-|---|---|
-| Reverie policy | park ↔ deploy as in §7 |
-| Set-and-forget DLMM | same range, always placed, no Lend |
-| Plain limit order | USDC waits at the zone midpoint, earns nothing |
-| Lend only | never buys |
-
-It reports for each strategy:
-- whether and how much filled, and the average entry price
-- fees (band) and Lend interest
-- value at the end (marked at the end price) and maximum drawdown
-- **missed-fill rate**
-- number of keeper actions and rent and transaction costs
-
-All assumptions sit next to the results:
-- constant current Lend APY (no history is available)
-- base-fee floor
-- realistic devnet rent and fee costs, with the cost model shown
-
-**Screener.** It covers BONK-USDC (the first vault), JUP-USDC, MET-USDC and PUMP-USDC. It also includes at least one rejected pool, such as TSLAx-USDC (about $4k TVL) or a dead pool, shown with the reason ("too thin to unwind", "mint authority active", "holder concentration"). The rejection is part of the product.
-
-Mainnet snapshot on 2 Dec (one day, from Meteora/CoinGecko; to be rechecked by the backtest):
-
-| Pool | Bin step / fee | TVL | 24h volume |
-|---|---|---|---|
-| BONK-USDC (`31p1hptj…W777`, created 1 May 2026) | 80 / 0.2% | ~$200k | ~$2.8M |
-| JUP-USDC | 50 / 0.1% | ~$217k | ~$184k |
-| MET-USDC | 20 / 0.2% | ~$1.05M | ~$466k |
-| PUMP-USDC | 80 / 0.2% | ~$139k | ~$100k |
-
-Note: BONK-USDC volume is very uneven (24h $2.8M, last hour $2.9k). The backtest decides the first vault. If JUP-USDC gives more crossings per dollar, we switch. The pool is config, not code.
-
-## 9. Devnet demo (no money spent)
-
-- Devnet only. **No mainnet funds.**
-- A devnet DLMM pool we create: a mock long-tail token (labelled as mock) paired with Circle devnet USDC (`4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`, the USDC devnet Jupiter Lend accepts).
-- **Replay bot:** it swaps on the devnet pool to follow the real mainnet BONK-USDC price path from CoinGecko minute candles, scaled down. The vault sees a real price path, real fills and real devnet fees. Every page and the video say "simulated order flow replaying real CoinGecko price history".
-- The economic evidence is the backtest on real mainnet history. Devnet proves the mechanics: deposit → park in Lend → deploy range → fill → reverse or hold → roll → in-kind withdraw.
-- Devnet SOL (free) covers program deploy and rent.
-
-## 10. Architecture
-
-```
-reverie-markets/
-  programs/reverie_vault/   Anchor: vault, shares, caps, pause, Lend CPI, DLMM CPI, roll/withdraw queue
-  packages/core/            TS: bin math, policy (§7), fee model, CoinGecko client + cache, backtester
-  keeper/                   Node: runs the policy, sends vault instructions, logs every decision to JSON
-  app/                      Next.js + Tailwind + shadcn: vault page, deposit/withdraw, scorecard, screener, backtest
-  scripts/                  devnet setup: mock token, DLMM pool, seed liquidity, replay bot, fetch:cg
-  data/cache/               timestamped CoinGecko responses for keyless judging
-  tests/                    program tests (LiteSVM/bankrun) + core unit tests
-```
-
-| Tech | Why it is needed |
-|---|---|
-| Anchor program | Pooled money needs on-chain shares and limits the keeper cannot break |
-| Meteora DLMM | Where the real fees come from |
-| Jupiter Lend | The parking leg; the capital-efficiency gain |
-| CoinGecko API | Screening, sizing, deploy rule, fee estimate, backtest |
-| TypeScript keeper | Someone has to act; deterministic code, no LLM |
-| Next.js | UI, plus server routes that keep the CoinGecko key off the client |
-| JSON files | Enough for decision logs and cache; no database |
-
-**Cut on purpose:** AI copilot, Python, Postgres, CoinGecko WebSocket, Pyth (withdrawals are in kind; deposits open only while the vault holds no token), timelocks, the covered-call side (Jupiter Lend has no long-tail markets to park the token in), multiple vaults, Blinks.
-
-## 11. Vault program (first spec)
+## 8. Vault program (first spec)
 
 **Accounts**
-- `Vault` (PDA `["vault", pool, nonce]`):
-  - curator, guardian, keeper
-  - USDC mint, token mint, share mint, DLMM pool
-  - zone bounds in bins, max bins, max deployed bps, resting bps, deposit cap
-  - paused flag, roll index, next roll time, queued withdraw shares
-- Vault-owned token accounts: USDC, token, the Lend f-token. The DLMM position is owned by the vault PDA.
-- `WithdrawRequest` (PDA `["wreq", vault, owner]`): shares queued, the roll it is queued for.
+
+| Account | Seeds | Holds |
+|---|---|---|
+| `Vault` | `["vault", underlying feed id, product, nonce]` | curator, guardian, keeper; USDC mint; Pyth feed id; product type; strike rule (OTM bps, spread width bps); ask floor bps; max confidence bps; spread cap bps; deposit cap; total shares; fToken balance tracked; state (Open / Live); epoch; paused |
+| `UserShares` | `["shares", vault, owner]` | shares |
+| `Series` | `["series", vault, epoch]` | K1, K2 (0 = none), expiry, ask per unit, max qty, sold qty, settle price, payout per unit, settled flag |
+| `BuyerPosition` | `["pos", series, buyer]` | qty, claimed flag |
 
 **Instructions**
 
 | Group | Instructions |
 |---|---|
 | Admin | `init_vault`, `set_params` (curator), `set_paused` (guardian), `rotate_keeper` |
-| User | `deposit` (only while the vault holds no token and no range is deployed; shares priced from USDC + Lend value, both exact on-chain), `request_withdraw`, `claim_withdraw` (in kind, after the roll) |
-| Keeper | `park` (withdraw liquidity → USDC → Lend), `deploy` (Lend → USDC → one-sided range; the program checks the range is below the active bin, inside the zone, within the cap), `roll` (pull the range, settle queued withdrawals pro rata in kind, re-place the resting tranche), `claim_fees` |
+| User | `deposit`, `withdraw` (only while Open) |
+| Keeper | `open_series` (checks in §5 step 2) |
+| Anyone | `buy`, `settle`, `claim` |
 
-**Permissionless safety:** if the keeper misses a roll by more than X hours, anyone can call `roll` with liquidity pulled back, so funds never get stuck.
+**Settlement per unit:**
+- put: max(K − S, 0)
+- put spread: min(max(K1 − S, 0), K1 − K2)
+- call spread: min(max(S − K1, 0), K2 − K1)
 
-**Highest risk: CPI from our program into DLMM** with a PDA owner. `lb_clmm` is closed source, but its IDL and the CPI account layouts for `add_liquidity2`, `remove_liquidity2` and `claim_fee2` are published. **Spike on 3–4 Dec.** If it fails by end of 4 Dec, the program keeps custody of shares, USDC and Lend, and releases a capped amount to a keeper-operated position. That fallback is labelled in the README and the app.
+Prices use one fixed-point path (Pyth exponent → USDC 6 decimals), and rounding always goes against the actor.
 
-## 12. App pages
+**Safety**
+- If the keeper misses `open_series`, the vault simply stays Open, so funds are never stuck.
+- `settle` only does accounting. `claim` and `withdraw` pull from Lend and can be retried if Lend liquidity is short.
+- Minimum first deposit and an internal share ledger, against share inflation.
+- **The main trust assumption:** the keeper picks the ask. The program can only bound it with a floor; it cannot enforce a fair price. This is stated in the README and the app.
 
-- `/`: what Reverie does, live vault state, "Data by CoinGecko API".
-- `/vault/[id]`: deposit and withdraw; current state (parked / deployed / filled); `z` vs thresholds; the range drawn on the price chart; fees earned; the decision log (each keeper action with its inputs and transaction link).
-- `/backtest/[pool]`: the four-strategy comparison with fee bands, missed fills, costs and the assumptions panel.
-- `/screener`: candidate pools with pass/fail reasons.
+## 9. Devnet demo (no money spent)
 
-## 13. Honesty rules (an entry is disqualified for fabricated results)
+- Devnet only, Circle devnet USDC (`4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`).
+- A JUP put vault and a JUP call-spread vault, with short epochs.
+- The **taker bot** buys each series at the posted ask, so premium flows on devnet. All of it is our own devnet USDC moving between our own wallets, labelled "simulated buyer (our bot)". **No yield number in the app comes from devnet premiums.**
+- Settlement uses the real Pyth devnet JUP feed.
 
-- No APY headline. Fees are shown as a band, with assumptions next to them.
-- Every devnet number is labelled devnet, and every simulated swap is labelled simulated.
-- Cached CoinGecko data is labelled with its fetch time.
-- Losing pools and periods are shown, not hidden.
+## 10. Architecture
+
+```
+reverie-markets/
+  programs/reverie_vault/   Anchor: vaults, shares, epochs, series, Pyth settle, Lend CPI
+  packages/core/            TS: CoinGecko client + cache, pricing engine (vol, Black-Scholes, Greeks), screener
+  keeper/                   Node: opens series each epoch, posts asks, settles; logs every decision to JSON
+  app/                      Next.js + Tailwind + shadcn: vault pages, pricing page, screener
+  scripts/                  devnet setup, taker bot, fetch:cg, spikes
+  data/cache/               timestamped CoinGecko responses for keyless judging
+  tests/                    program tests (LiteSVM) + core unit tests
+```
+
+**Cut on purpose:**
+- Meteora DLMM (§16), the DLMM backtester, the replay bot
+- auctions, RFQ signatures, physical settlement, multiple expiries, iron condors (later: two spreads)
+- BONK (wicks in pool data, stale devnet feed)
+- AI, Python, Postgres, CoinGecko WebSocket, timelocks, Blinks, mainnet
+
+## 11. App pages
+
+- `/`: what Reverie does, live vaults, "Data by CoinGecko API".
+- `/vault/[id]`: deposit and withdraw; the current series (strikes, ask, expiry); payoff diagram; Greeks and the chance of expiring in the money; epoch history with settle prices and transaction links.
+- `/price/[token]`: the pricing engine's workings. Realised vol and vol cone, model prices across strikes, jump frequency, funding and open interest, the CoinGecko vs Pyth price.
+- `/screener`: candidate tokens with pass/fail reasons.
+- `/evidence`: the illustrative put-vs-limit comparison and the DLMM results that led to the pivot.
+
+## 12. Honesty rules (an entry is disqualified for fabricated results)
+
+- No APY headline. Model numbers are labelled as model; devnet as devnet; bot purchases as simulated.
+- Cached CoinGecko data shows its fetch time.
+- Losing cases are shown: crash weeks, and the put losing to a limit order on average.
 - Devnet only, unaudited. Said on every page.
 
-## 14. Scope
+## 13. Scope
 
 **Must**
-- CoinGecko client, cache and screener data for the 4–5 pools.
-- Policy module and bin-crossing fee model, with unit tests on hand-computed cases.
-- Backtester: four strategies, bands, missed fills, costs.
-- Vault program: deposit, park, deploy, roll, in-kind withdraw, pause, keeper limits; tests.
-- Devnet pool, replay bot and keeper running end to end.
-- App: vault page, backtest page, screener.
+- Pricing engine with unit tests on hand-computed Black-Scholes cases; screener data for JUP, SOL, PUMP plus one rejected token.
+- Program: vaults, shares, Lend CPI, `open_series`, `buy`, `settle` (Pyth), `claim`, pause, keeper limits; LiteSVM tests including full-loss and rounding cases.
+- Products: cash-secured put, put credit spread, call credit spread.
+- Keeper + taker bot running devnet epochs end to end, with explorer links.
+- App: vault page, pricing page, screener.
 - README a judge can run (keyless with the cache), architecture doc, 3-minute video.
 
 **Should**
-- Range sizing picked from σ (zone suggested by the policy, not only set by the curator).
-- Permissionless late `roll`.
-- Fee-band calibration: compare devnet realised fees against the model's prediction for the replayed path.
+- Covered call on SOL (WSOL collateral in Lend).
+- PUMP vault, posting its own Pyth updates.
 
 **Won't (this hackathon)**
-- Covered-call / sell side, multiple vaults, Pyth NAV for deposits at any time, AI, timelocks, Blinks, mainnet.
+- DLMM, auctions/RFQ, physical settlement, multiple expiries, AI, mainnet.
 
-## 15. Timeline
+## 14. Timeline
 
 | Date | Work | Kill switch |
 |---|---|---|
-| 2 Dec | PRD, repo, scaffold | |
-| 3–4 Dec | DLMM CPI spike with a PDA owner; devnet mock token + DLMM pool; Lend CPI; CoinGecko client + cache (public endpoints until the Analyst key arrives) | CPI not working by end of 4 Dec → keeper-operated position fallback |
-| 5–6 Dec | Bin math, policy, fee model, backtester on BONK and JUP | No credible numbers by 6 Dec → freeze vault features, finish the backtester first |
-| 7–9 Dec | Full vault program, keeper, replay bot; devnet end to end | Roll queue not working by 9 Dec → deposits and withdrawals only while fully parked |
-| 10–11 Dec | App pages, screener, rejected-pool case | |
+| 2 Dec | Pivot decided; PRD v2; Pyth devnet + WSOL Lend checks; illustrative put vs limit | |
+| 3 Dec | Pyth `PriceUpdateV2` read spike inside our program (JUP feed); pricing engine in core | Pyth read not working by end of 4 Dec → a keeper-posted price account behind the same checks, labelled "trusted devnet oracle" |
+| 4 Dec | Pricing engine + Greeks + screener; `fetch:cg` for JUP, SOL, PUMP | |
+| 5–6 Dec | Program: vault, shares, Lend accounting, `open_series`, `buy` | |
+| 7–8 Dec | `settle`, `claim`, guards; LiteSVM tests | Settlement not solid by 8 Dec → put only, spreads cut |
+| 9 Dec | Keeper + taker bot; devnet epochs end to end | |
+| 10–11 Dec | App pages | |
 | 12 Dec | Feature freeze, tests green | |
 | 13 Dec | README, ARCHITECTURE.md, clean-clone run, key-leak check | |
 | 14 Dec | Record the video | |
 | 15 Dec | Submit by midday UTC | |
 
-## 16. Risks
+## 15. Risks
 
 | Risk | Effect | Plan |
 |---|---|---|
-| DLMM CPI with a PDA owner fails | No on-chain custody of the range | Fallback in §11, decided on 4 Dec |
-| Fee model off | "The numbers must be right" fails | Bands, base-fee floor, calibrate on the devnet replay, show the error |
-| Devnet DLMM or Lend misbehaves | Demo breaks | Small amounts; scripts to reset the pool; screen-record early (by 11 Dec) |
-| Analyst key late | Megafilter, `/trades/range` and deep history blocked | Build on public endpoints; the key form closes 12 Dec, apply now |
-| Policy loses to "just Lend" | Weak story | Show it. The product's value is knowing when to deploy, including "not now" |
-| Scope creep | Late | The Won't list is fixed; new ideas go into §17 |
+| Pyth read fails in our program | No settlement | Trusted-oracle fallback (§14), labelled |
+| Model under-prices tail risk | Depositors underpaid | σ = max(RV7, RV30); floor ≥ 1.0× model; jump frequency shown; history in `/evidence` |
+| No real buyers | Premium is ours on devnet | Labelled simulated; buyer demand listed under limits |
+| Keeper posts a bad ask | Depositors underpaid | On-chain floor and strike-distance checks; the trust assumption is stated |
+| Spread loses the vault in one week | Total loss | 25% weekly exposure cap |
+| Lend withdraw liquidity short | Claim delayed | Pull-based, retriable `claim` / `withdraw` |
+| Scope creep | Late | The Won't list is fixed; new ideas go to §17 |
+
+## 16. Why we pivoted from DLMM
+
+v1 was a USDC vault that parked in Jupiter Lend and placed a one-sided Meteora DLMM range below price. The DLMM CPI with a PDA owner worked on devnet (`docs/SPIKE-2026-12-02.md`). Both pre-registered backtests (`docs/BACKTEST-v1.md`, `docs/BACKTEST-v2.md`) showed the vault beat a plain DLMM range by only $5–20 per $10k per 4 weeks, and still lost to "Lend only" in the median case. The economics were too thin. That code stays in the repo as history; it is not part of the product.
 
 ## 17. Later (not this hackathon)
 
-Sell-side vaults once lending markets for long-tail tokens exist; Pyth NAV for deposits at any time; curator timelocks (the Morpho pattern); multiple pools per vault; mainnet after an audit.
+Real buyers through RFQ with market makers; iron condors; multiple expiries; covered calls on more tokens once Lend lists them; curator timelocks; mainnet after an audit.
 
 ## 18. References and provenance
 
-- **gyro.fi** (Thetanuts): the reference for "a limit order that earns" on EVM, using one-sided Uniswap ranges, idle legs in Aave, and reporting against a plain limit order. Reverie is an independent Solana design: our own program, DLMM instead of Uniswap, Jupiter Lend instead of Aave, and a CoinGecko-driven deploy/park policy. It shares no code with gyro.fi.
-- **Morpho Vault V2:** the curator, allocator and guardian role pattern (simplified here).
-- **The author's earlier Solana project:** consulted as a design reference only, for Jupiter Lend CPI on devnet and the "agent may try, program decides" pattern. **No code is copied.** All code in this repository is written from 2 Dec 2026, during the hackathon.
-- **Theory:** LP ranges as options (Lambert; Panoptic); loss-versus-rebalancing (Milionis et al.).
+- **DeFi option vaults** (Ribbon, Thetanuts, Friktion): the weekly-epoch pooled vault pattern. Reverie targets tokens with no options market and prices them from CoinGecko realised vol, not implied vol.
+- **Morpho Vault V2:** the curator, keeper and guardian role pattern (simplified here).
+- **The author's earlier Solana project:** a design reference only, for Jupiter Lend CPI on devnet. **No code is copied.** All code in this repository was written from 2 Dec 2026, during the hackathon.
+- **Theory:** Black-Scholes; Parkinson (1980) high/low volatility.
