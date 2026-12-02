@@ -15,7 +15,9 @@
     "spike.claimFees": "XnjGdNZdDJZ7icEN7pjatpFdfT9j48gLAMHyMdZap6q51uMdw286ydhWzBFGVAgvkAwANYvFiyJG9AhCt4gZocB",
     "spike.closePosition": "3bYBp8mLPoDkspU6h7VjJ7zbEerTX4gGVdQvDSVwM8anJCTGm2GExKJTV93ycAeHjPbZQQpSxsXuja74WxRLrn3m",
     "spike.lendDeposit": "2SXusXevyRScwhRM1pHaLzTGX7zvXszMQq9gzSuttTLdZqctuFqEtcA4Bg5rnnyW5xNCy57d9AHq7svF3mskkX1i",
-    "spike.lendWithdraw": "3hdJ6VpkEGXcQocJaWVCkKFUhnDKPrk6odF1A5BwnVxbyAvno1s6DXS5pgXqzbRoqniCUkvQ49ShngnU8AJ9aiZ1"
+    "spike.lendWithdraw": "3hdJ6VpkEGXcQocJaWVCkKFUhnDKPrk6odF1A5BwnVxbyAvno1s6DXS5pgXqzbRoqniCUkvQ49ShngnU8AJ9aiZ1",
+    "spike.lendSolDeposit": "2rDfKmK5WKawtyX5Pvv9XNYdF61RN9qxwyqWu89RnMRyXgDhxzAHU4stswhSrkyGrHYXaGj6KYwqPvNv6uU2wHqE",
+    "spike.lendSolWithdraw": "LtLEFa836Ur4z93mLoiiYZnH4b84mvSr2TcXJxmXku6m2u92a79zsvdLFSUwDS6fDFkNRdC7jLj6JsiCyq1wYbG"
   },
   "lbPair": "8ZHZ7fJQPdBKxS5tkjkTqDR91qs32zK1oDS6SCtMfrkQ",
   "binStep": 80,

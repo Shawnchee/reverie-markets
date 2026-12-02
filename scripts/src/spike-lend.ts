@@ -21,7 +21,7 @@ const pda = (seeds: Buffer[], prog: PublicKey) => PublicKey.findProgramAddressSy
 export async function lendMarket(conn: ReturnType<typeof connection>, mint: PublicKey) {
   const fTokenMint = pda([Buffer.from("f_token_mint"), mint.toBuffer()], LEND.lendingProgram);
   const lending = pda([Buffer.from("lending"), mint.toBuffer(), fTokenMint.toBuffer()], LEND.lendingProgram);
-  if (!fTokenMint.equals(LEND.usdcFToken) || !lending.equals(LEND.usdcLending)) throw new Error("Lend PDA derivation mismatch");
+  if (mint.toBase58() === DEVNET_USDC && (!fTokenMint.equals(LEND.usdcFToken) || !lending.equals(LEND.usdcLending))) throw new Error("Lend PDA derivation mismatch");
   const info = await conn.getAccountInfo(lending);
   if (!info) throw new Error("Lending account missing");
   // Lending layout: disc 8 | mint 32 | f_token_mint 32 | lending_id 2 | decimals 1 | rewards_rate_model 32 |
