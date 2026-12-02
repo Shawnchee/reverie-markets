@@ -45,10 +45,11 @@ async function main() {
   const now = Math.floor(Date.now() / 1000);
   const lendWeek = 10_000 * ((1 + LEND_APY) ** (7 / 365) - 1);
   const rows: string[] = [];
+  const split: string[] = [];
   for (const coin of COINS) {
     const bars = await hourly(cg, coin.id, FROM, now);
     const closeAt = (t: number) => { let lo = 0, hi = bars.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (bars[m].t <= t) lo = m; else hi = m - 1; } return bars[lo]; };
-    const weeks: { lim: number; put: Record<number, number>; filled: boolean; assigned: boolean }[] = [];
+    const weeks: { lim: number; put: Record<number, number>; filled: boolean; assigned: boolean; fair: number; lendWeek: number; crash: number; rebound: number }[] = [];
     for (let t0 = bars[0].t + VOL_DAYS * D; t0 + W <= bars.at(-1)!.t; t0 += W) {
       const hist = bars.filter((b) => b.t > t0 - VOL_DAYS * D && b.t <= t0);
       if (hist.length < VOL_DAYS * 24 * 0.9) continue; // skip sparse windows
@@ -62,7 +63,7 @@ async function main() {
       const pay = qty * Math.max(K - ST, 0);
       const put: Record<number, number> = {};
       for (const m of MULTS) put[m] = m * fair + lendWeek - pay;
-      weeks.push({ lim: filled ? qty * (ST - K) : 0, put, filled, assigned: pay > 0 });
+      weeks.push({ lim: filled ? qty * (ST - K) : 0, put, filled, assigned: pay > 0, fair, lendWeek, crash: -pay, rebound: filled && ST >= K ? qty * (ST - K) : 0 });
     }
     const ann = (xs: number[]) => (xs.reduce((a, b) => a + b, 0) / xs.length / 10_000) * 52 * 100;
     const lim = weeks.map((w) => w.lim);
@@ -70,10 +71,14 @@ async function main() {
     const p075 = weeks.map((w) => w.put[0.75]);
     rows.push(`| ${coin.name} | ${first} → now, ${weeks.length} wk | ${pct(ann(lim))} | ${MULTS.map((m) => pct(ann(weeks.map((w) => w.put[m])))).join(" / ")} | ${pct(ann(weeks.map((w) => w.put[0.75] - w.lim)))} | ${weeks.filter((w) => w.filled).length} / ${weeks.filter((w) => w.assigned).length} | ${pct((Math.min(...lim) / 10_000) * 100)} / ${pct((Math.min(...p075) / 10_000) * 100)} | ${weeks.filter((w) => w.put[0.75] > w.lim).length}/${weeks.length} | ${pct((median(p075) / 10_000) * 52 * 100)} |`);
     console.error(`${coin.name}: ${bars.length} hourly bars, ${weeks.length} weeks`);
+    split.push(`| ${coin.name} | 0% | ${pct(ann(weeks.map((w) => 0.75 * w.fair + w.lendWeek)))} / ${pct(ann(weeks.map((w) => w.fair + w.lendWeek)))} | ${pct(ann(weeks.map((w) => w.crash)))} (both) | ${pct(ann(weeks.map((w) => w.rebound)))} | ${pct(ann(weeks.map((w) => w.put[0.75] - w.lim)))} / ${pct(ann(weeks.map((w) => w.put[1.0] - w.lim)))} |`);
   }
   console.log(`| Token | Window | Limit order (annualised) | Put vault @ 0.5× / 0.75× / 1.0× fair premium | Put (0.75×) minus limit | Weeks limit filled / put assigned | Worst week: limit / put (0.75×) | Weeks put beat limit | Put median week, annualised |`);
   console.log(`|---|---|---|---|---|---|---|---|---|`);
   for (const r of rows) console.log(r);
+  console.log(`\n| Token | Limit income while waiting | Put income (premium + Lend) @ 0.75× / 1.0× | Loss when price ends below K | Rebound gain only the limit keeps | Put − limit @ 0.75× / 1.0× |`);
+  console.log(`|---|---|---|---|---|---|`);
+  for (const r of split) console.log(r);
   console.log(`\nLend-only: ${pct(LEND_APY * 100)}. ${ATTRIBUTION}. CoinGecko calls this run: ${cg.calls}.`);
 }
 

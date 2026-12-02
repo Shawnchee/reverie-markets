@@ -1,6 +1,8 @@
 # Weekly cash-secured put vs plain limit order (illustrative)
 
-**Result: the put beats the limit order in most weeks, but loses on average at 0.75× the model premium on all four tokens. It only wins on average at 1.0× (full model price) on JUP and BONK.**
+**Result: a limit order earns 0% while it waits; the put earns premium + Lend (+44% to +176% a year, gross). Both lose the same amount when the price ends below the strike. The put gives up one thing: the rebound when price dips and recovers. Net of that, the put beats the limit order on all four tokens at the full model premium (1.0×: +2.7% to +25.3% a year), and loses on all four at 0.75×.**
+
+*Correction (2 Dec): an earlier version of this page said the put won at 1.0× only on JUP and BONK. That was wrong; it wins on all four.*
 
 This is an illustrative historical calculation, not a pre-registered backtest. The parameters (10% strike, 30-day vol, premium multiples) were chosen before this run, but the author had already seen an earlier exploratory put simulation (`scripts/src/put-sim.ts`) on pool data.
 
@@ -23,11 +25,22 @@ This is an illustrative historical calculation, not a pre-registered backtest. T
 
 Lend only: +3.6%. Data by CoinGecko API.
 
+## Where the difference comes from
+
+Annualised (sum over all weeks / $10,000 × 52 / weeks). In each week, put − limit = premium + Lend − rebound gain.
+
+| Token | Limit income while waiting | Put income (premium + Lend) @ 0.75× / 1.0× | Loss when price ends below K | Rebound gain only the limit keeps | Put − limit @ 0.75× / 1.0× |
+|---|---|---|---|---|---|
+| SOL | 0% | +43.6% / +57.0% | −37.4% (both) | +47.1% | −3.4% / +9.9% |
+| JUP | 0% | +91.0% / +120.2% | −84.9% (both) | +116.0% | −24.9% / +4.2% |
+| BONK | 0% | +120.8% / +159.9% | −120.0% (both) | +134.6% | −13.8% / +25.3% |
+| PUMP | 0% | +132.8% / +175.8% | −187.7% (both) | +173.1% | −40.4% / +2.7% |
+
 ## Why
 
 - **The put collects small, steady income and gives up the rebound.** When price dips below K during the week and then recovers, the limit order keeps the token's bounce. The put earns nothing extra.
 - **Crash weeks cost both about the same** (worst week −17% to −32%). That loss wipes out many weeks of premium.
-- **Realised vol under-prices these tokens.** At the full model price (1.0×), the put beats the limit order on average only on JUP and BONK. Buyers would have to pay at least the model price for the put to come out ahead.
+- **The model price is roughly the break-even.** At 1.0× the put comes out ahead on every token tested; at 0.75× it falls behind on every one. Buyers must pay about the full model price for the put to be worth selling.
 - **The median week flatters the put.** Most weeks it earns premium + Lend while the limit order earns nothing, so the median annualises to +29% to +101%. The mean is what an investor actually gets.
 
 ## What this means for the product

@@ -74,7 +74,7 @@ CoinGecko has no implied vol, no Greeks and no options data. We compute them fro
 - σ = max(RV7, RV30), from CoinGecko hourly closes, annualised.
 - ask = Black-Scholes(spot, strike, time to expiry, σ, r = 0), for each leg of the series.
 - The app shows the ask with delta, gamma, theta, vega, the chance of expiring in the money (N(−d2) for a put), the break-even price, max loss and return on collateral. Every one is labelled **"model: Black-Scholes at realised vol, not a market price"**.
-- **Why the floor is ≥ 1.0× the model price:** in our illustrative history (`docs/PUT-VS-LIMIT.md`), a weekly put sold at 0.75× the model price lost to a plain limit order on average on all four tokens tested.
+- **Why the floor is ≥ 1.0× the model price:** in our illustrative history (`docs/PUT-VS-LIMIT.md`), a weekly put beat a plain limit order (0% while waiting) on all four tokens at 1.0× the model price (+2.7% to +25.3% a year), and lost on all four at 0.75×. The model price is roughly the break-even.
 
 **Rules**
 - CoinGecko never settles money. Pyth settles; CoinGecko prices, screens and cross-checks.
