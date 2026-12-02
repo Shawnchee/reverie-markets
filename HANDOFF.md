@@ -81,6 +81,14 @@ Track lens: **"are the numbers right, and is the risk handled?"**
 - **Pyth feed ids** for BONK, MET, TSLAx added from Hermes (BONK and MET do have feeds).
 - **Decision (user, 3 Dec): settlement uses the CoinGecko hourly price at expiry, posted by the keeper.** Devnet only; a trusted price, labelled; the coin id and hour are stored so anyone can re-check it. Pyth stays for the spot check in `open_series`. Pyth or Switchboard settlement is a later phase. PRD §1, §5, §6, §8, §9, §13, §15, §17 updated.
 
+## 4d. Program rewrite (3 Dec, ahead of plan)
+
+- `programs/reverie_vault` rewritten per PRD §8 (now "as built"): `init_vault`, `deposit`, `withdraw`, `open_series`, `buy`, `settle`, `claim`, `set_paused`, `rotate_keeper`, plus `check_price` (Pyth proof). Pure arithmetic in `src/math.rs` with 10 unit tests. DLMM code removed from the program.
+- Design reviewed by Fable. Changes from my first plan: a **sale window** on `buy` (a fixed ask open until expiry was a free option for buyers), separate escrow account, 1,000 dead shares, 10× settle sanity, expiry on the hour; cut the guardian, `set_params`, deposit cap and curator settle fallback.
+- **Tests:** `tests/program` (own crate, Rust 1.97.1 because litesvm 0.18 needs it; the program still builds on the repo's 1.89). LiteSVM runs the real Jupiter Lend and Liquidity programs from a devnet snapshot (`pnpm fixtures`: accounts committed, program binaries gitignored and re-dumped). 14 tests: full epochs for put (worthless and in the money), put spread (loss capped), call spread, unsold series, two epochs with unclaimed escrow, all open/buy/settle guards, pause, rounding over several depositors, fToken donation. Run: `pnpm build:program && pnpm fixtures && pnpm test:program`.
+- `idls/lending.json`: `redeem` also needs `liquidity_program` writable on devnet.
+- **Not done:** the rewrite is **not yet deployed** to devnet (devnet still runs the 3 Dec Pyth build). The old spike scripts (`spike-lend.ts`, `spike-dlmm.ts`, `spike-guard.ts`) call instructions that no longer exist; they are history. Deploy with the keeper work.
+
 ## 5. Next jobs (PRD §14)
 
 1. **3 Dec:** in the program, read a Pyth `PriceUpdateV2` account. Check:

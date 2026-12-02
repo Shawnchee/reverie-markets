@@ -100,39 +100,47 @@ CoinGecko has no implied vol, no Greeks and no options data. We compute them fro
   Stale feeds can still settle: anyone can post a fresh update from Hermes through the receiver, which costs only devnet SOL. Helius is our RPC, not an oracle.
 - **Wallet flows:** deposit, withdraw and buy, signed in Phantom or Solflare.
 
-## 8. Vault program (first spec)
+## 8. Vault program (as built, 3 Dec)
+
+**Units:** prices are micro-USD (USDC base units) per **contract**; a contract is 10^`lot_exp` tokens (a vault parameter, so BONK-sized prices keep precision). Shares are internal and priced in Jupiter Lend fTokens.
 
 **Accounts**
 
 | Account | Seeds | Holds |
 |---|---|---|
-| `Vault` | `["vault", underlying feed id, product, nonce]` | curator, guardian, keeper; USDC mint; Pyth feed id; product type; strike rule (OTM bps, spread width bps); ask floor bps; max confidence bps; spread cap bps; deposit cap; total shares; fToken balance tracked; state (Open / Live); epoch; paused |
+| `Vault` | `["vault", Pyth feed id, product, nonce]` | curator, keeper; USDC mint, fToken mint and Lend `lending` account (pinned at init); Pyth feed id; CoinGecko coin id; product; lot_exp; min OTM bps; ask floor bps; max confidence bps; max Pyth age; spread cap bps; sale window; max epoch; live; paused; epoch; total shares; tracked fToken balance; escrow owed. Parameters are fixed at init (a new vault means new parameters) |
 | `UserShares` | `["shares", vault, owner]` | shares |
-| `Series` | `["series", vault, epoch]` | K1, K2 (0 = none), expiry, ask per unit, max qty, sold qty, settle price, payout per unit, settled flag |
-| `BuyerPosition` | `["pos", series, buyer]` | qty, claimed flag |
+| `Series` | `["series", vault, epoch]` | K1, K2 (0 = none), Pyth spot at open, sale end, expiry, ask, max qty, sold, settle price, payout per contract, settled |
+| `BuyerPosition` | `["pos", series, buyer]` | qty, claimed |
+| escrow token account | `["escrow", vault]` | USDC owed to buyers of settled series |
 
 **Instructions**
 
-| Group | Instructions |
-|---|---|
-| Admin | `init_vault`, `set_params` (curator), `set_paused` (guardian), `rotate_keeper` |
-| User | `deposit`, `withdraw` (only while Open) |
-| Keeper | `open_series` (checks in §5 step 2) |
-| Keeper | `settle` (posts the CoinGecko price at expiry) |
-| Anyone | `buy`, `claim` |
+| Who | Instruction | Checks |
+|---|---|---|
+| Curator | `init_vault`, `set_paused`, `rotate_keeper` | Lend market must match the USDC and fToken mints |
+| Anyone | `deposit` | vault Open, not paused; first deposit ≥ 1 USDC; 1,000 shares locked forever on the first deposit |
+| Anyone | `withdraw` | vault Open (allowed while paused) |
+| Keeper | `open_series` | Pyth: owner, feed, Full, age, confidence; expiry on the hour, within max epoch; strike distance from spot; ask ≥ floor and < collateral; qty ≤ capacity (value at Lend's stored price, rounded down; × spread cap for spreads) |
+| Anyone | `buy` | during the sale window only (the ask is fixed, so it must not stay open while spot moves); qty ≤ remaining |
+| Keeper | `settle` | after expiry; CoinGecko price for the expiry hour; rejected if 0 or more than 10× from spot at open (a unit-error guard); payout moves from Lend into escrow; vault reopens |
+| Buyer | `claim` | settled, not claimed (allowed while paused) |
 
-**Settlement per unit:**
+**Settlement per contract:**
 - put: max(K − S, 0)
 - put spread: min(max(K1 − S, 0), K1 − K2)
 - call spread: min(max(S − K1, 0), K2 − K1)
 
-Prices use one fixed-point path into micro-USD (USDC 6 decimals): Pyth exponent at open, the keeper's CoinGecko price at settle. Rounding always goes against the actor.
+Rounding always goes against the actor: shares and withdrawals round down; the strike-distance and ask-floor bounds round to the strict side; the vault value used for capacity rounds down.
 
 **Safety**
-- If the keeper misses `open_series`, the vault simply stays Open, so funds are never stuck.
-- `settle` only does accounting. `claim` and `withdraw` pull from Lend and can be retried if Lend liquidity is short.
-- Minimum first deposit and an internal share ledger, against share inflation.
-- **The main trust assumption:** the keeper picks the ask. The program can only bound it with a floor; it cannot enforce a fair price. This is stated in the README and the app.
+- Shares are priced on a tracked fToken balance, so fTokens sent straight to the vault do not move the share price (tested).
+- Deposits and withdrawals only while no series is live, so nobody can enter just before a known outcome.
+- If the keeper misses `open_series`, the vault stays Open and funds are never stuck. If it misses `settle`, the curator rotates the keeper to itself and settles: **liveness depends on the curator.**
+- Payouts sit in a separate escrow account from settle until claimed, so share-holder assets and buyer money never mix.
+- **Trust assumptions:** the keeper picks strikes and the ask (the program only bounds them), and posts the CoinGecko settlement price. Both are stated in the README and the app.
+
+**Cut on purpose (3 Dec, with Fable):** guardian role (the curator pauses), `set_params` (parameters fixed at init), deposit cap (capacity already bounds risk), a curator settle fallback (the curator can already rotate the keeper).
 
 ## 9. Devnet demo (no money spent)
 
@@ -199,8 +207,8 @@ reverie-markets/
 | 2 Dec | Pivot decided; PRD v2; Pyth devnet + WSOL Lend checks; illustrative put vs limit | |
 | 3 Dec | Pyth `PriceUpdateV2` read spike inside our program (JUP feed); pricing engine in core | Pyth read not working by end of 4 Dec → a keeper-posted price account behind the same checks, labelled "trusted devnet oracle" |
 | 4 Dec | Pricing engine + Greeks + screener; `fetch:cg` for JUP, SOL, PUMP (done 3 Dec, plus BONK, MET, TSLAx) | |
-| 5–6 Dec | Program: vault, shares, Lend accounting, `open_series`, `buy` | |
-| 7–8 Dec | `settle`, `claim`, guards; LiteSVM tests | Settlement not solid by 8 Dec → put only, spreads cut |
+| 5–6 Dec | Program: vault, shares, Lend accounting, `open_series`, `buy` (done 3 Dec) | |
+| 7–8 Dec | `settle`, `claim`, guards; LiteSVM tests (done 3 Dec: 14 tests, all three products) | Settlement not solid by 8 Dec → put only, spreads cut |
 | 9 Dec | Keeper + taker bot; devnet epochs end to end | |
 | 10–11 Dec | App pages | |
 | 12 Dec | Feature freeze, tests green | |
