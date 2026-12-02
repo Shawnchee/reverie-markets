@@ -1,0 +1,45 @@
+{
+  "mockMint": "CL53YvkxY2LtqSaCTSB6C3ZudHNMN2j4bfGCpvSAqBiQ",
+  "mockLabel": "mBONK (MOCK token, devnet only, no value)",
+  "txs": {
+    "mintMock": "5D65DC1vf5K8MH4KCqKU9zWeSzr99Jfc3ojJejqAoC1TVwpHxqbt1avoENBTX5A6dcWmZqbG8dMGV78KUgr5v2Zx",
+    "createPool": "4tVgP2fYyPS982xFY8bfT2gF2ueq9TmgtPYaAhuwwaaMZ7SyGo4kZ7xBPqgqmX2or3EPAPx8eUDfZ6ekBTcMsfAt",
+    "seedLiquidity": "3fBhEQBRg7gHe3LPzcLdDRhCpKcHJop3Je2FNwcCtDLrUpRmCo56RPySoNZcoQWAneq6RhyfEPXP9FsWBTBZNBof",
+    "testSwap": "HEguQaXB6paAS7kcQqNSFm29NBgpYnmTFDrFzxXnxnFFgYiyoGsCCvzpPB1UjQxw2MvaNfRMtn6qoKjrbs8mjME",
+    "spike.initVault": "42qvwmg4VcpB1mCnz5tudSDWpSXSFk8EYaDP25dGTrgwUqQ9TcCjJLMfh1LgoKryirDJy3PQosjd1pYmAr8nM1Xr",
+    "spike.fundVault": "5qMyvD9VWdAvQU29eME1w2JaMRXCe8EU3jWnCkW2oqbmZffMnLCDTvr49aSn25wTswmcWn84Jw1CBux5mSteLKvK",
+    "spike.openPosition": "iTuN8nNj6MGfB336QNyEUEigaULfkq2xYu2rtp2xEivhdBPd7k1Jw9NfScDvFVEYFepA5ZhmJu6mD1myhCFUFK2",
+    "spike.addBid": "2oksxoKcjTvDStECLbBn7KV6qfcGqtb27UyNFN5r1QAW15Mn7Qm1b7Lfh5YvkkEU7RuwhqrhR5fEwAYoMDePU1Fi",
+    "spike.pushDown": "5VPmMZQ1iJXHfweJA5urvMbxR9LGVVyckiTZHoMEUfsFotxfKDBTQm7L2FuLsy3Wqb9fP4N96CvWkZrcrQfMWxVj",
+    "spike.removeRange": "6S5Tpaheri1uxqMfgqn7P7FtA29da5bPDFVXz8LHjbTuDJfHfCZfR3uYFEdtrHP4r9kGpy5PKwEVY5BvEQUfKHV",
+    "spike.claimFees": "XnjGdNZdDJZ7icEN7pjatpFdfT9j48gLAMHyMdZap6q51uMdw286ydhWzBFGVAgvkAwANYvFiyJG9AhCt4gZocB",
+    "spike.closePosition": "3bYBp8mLPoDkspU6h7VjJ7zbEerTX4gGVdQvDSVwM8anJCTGm2GExKJTV93ycAeHjPbZQQpSxsXuja74WxRLrn3m",
+    "spike.lendDeposit": "2SXusXevyRScwhRM1pHaLzTGX7zvXszMQq9gzSuttTLdZqctuFqEtcA4Bg5rnnyW5xNCy57d9AHq7svF3mskkX1i",
+    "spike.lendWithdraw": "3hdJ6VpkEGXcQocJaWVCkKFUhnDKPrk6odF1A5BwnVxbyAvno1s6DXS5pgXqzbRoqniCUkvQ49ShngnU8AJ9aiZ1"
+  },
+  "lbPair": "8ZHZ7fJQPdBKxS5tkjkTqDR91qs32zK1oDS6SCtMfrkQ",
+  "binStep": 80,
+  "feeBps": 20,
+  "seedPosition": "HFMXRr4w4mo5FrQyJd1XQwjtqG63C1cZ3h3c4YzDyH8p",
+  "activeIdAtSetup": -1066,
+  "spike": {
+    "vault": "AvQ6tjvWzvVM9Wp2LUe4TfXWF9GAm2dpLEoHRzHxXe1W",
+    "position": "2Cv1pypFwLuynAQDZtZMDr4xwmCT1vwGgx5nDrGEKFXD",
+    "lower": -1076,
+    "width": 8,
+    "activeAtOpen": -1066,
+    "guardChecked": true,
+    "removed": {
+      "mBONK_raw": "10292551827",
+      "usdc_raw": "0"
+    },
+    "feesClaimed": {
+      "mBONK_raw": "146403530"
+    },
+    "lendAfter": {
+      "usdc": "999990",
+      "fUsdc": "8"
+    },
+    "guardNote": "scripts/src/spike-guard.ts: add_bid simulated with [active-5, active] and [active-2, active+3] -> RangeNotBelowPrice, 2 Dec"
+  }
+}
