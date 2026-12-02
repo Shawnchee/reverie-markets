@@ -16,7 +16,7 @@ Hackathon: "Long Tail: a Coingecko API Hackathon on Solana" (Superteam Earn), **
 ## 2. Hard rules (do not break)
 
 1. **Devnet only. The user will not spend any money.** No mainnet transactions, no paid services. Devnet SOL from the faucet only.
-2. **Clean rebuild.** All code is written fresh in this repo. `~/Desktop/projects/deeznuts` (Bide, the author's earlier Solana options project) may be **read for design ideas only** (Jupiter Lend devnet CPI, Anchor patterns, LiteSVM tests). **Never copy files or code blocks from it.** The README will say it was a reference only, and that has to stay true.
+2. **Clean rebuild.** All code is written fresh in this repo. The author's earlier Solana project (local path in private notes) may be **read for design ideas only** (Jupiter Lend devnet CPI, Anchor patterns, LiteSVM tests). **Never copy files or code blocks from it.** The README will say it was a reference only, and that has to stay true.
 3. **Secrets.** `COINGECKO_API_KEY` lives in `.env` (gitignored). The user has an Analyst key and will put it there; ask them if it's missing, never invent one.
    - Server-side only: header `x-cg-pro-api-key`, base `https://pro-api.coingecko.com/api/v3`.
    - Never log it, never put it in `NEXT_PUBLIC_*`, never commit it.
@@ -39,7 +39,7 @@ Hackathon: "Long Tail: a Coingecko API Hackathon on Solana" (Superteam Earn), **
 |---|---|
 | Meteora DLMM program (mainnet = devnet) | `LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo`. TS SDK `@meteora-ag/dlmm`. Program source closed; IDL + CPI layouts (`add_liquidity2`, `remove_liquidity2`, `claim_fee2`) published at docs.meteora.ag. Also has `initialize_position_pda`, `initialize_position_by_operator`. |
 | DLMM facts | Bins are constant-sum; price `(1 + binStep/1e4)^binId` (adjust for decimals); bin arrays of 70 bins; positions 70 bins default, up to 1,400 (PositionV2); position rent ~0.059 SOL (refundable), new bin array ~0.075 SOL (not refundable). A Meteora docs MCP server is available in this environment (`mcp__meteora__*`). |
-| Jupiter Lend devnet (works; the SDK only lists mainnet IDs, so ignore that) | Lending program `7tjE28izRUjzmxC1QNXnNwcc4N82CNYCexf3k8mw67s3`, Liquidity `5uDkCoM96pwGYhAUucvCzLfm5UcjVRuxz6gH81RnRBmL`, USDC fToken mint `2Wx1tTo8PkTP95NyKoFNPTtcLnYaSowDkExwbHDKAZQu`, USDC lending `98Uy7eonumvRbhQvP5Jt7B3WjNqpndioMF99xvR7sDVa`. Proven by Bide's real devnet txs. See `deeznuts/programs/bide/src/lend.rs` for how the CPI accounts fit (read, don't copy). |
+| Jupiter Lend devnet (works; the SDK only lists mainnet IDs, so ignore that) | Lending program `7tjE28izRUjzmxC1QNXnNwcc4N82CNYCexf3k8mw67s3`, Liquidity `5uDkCoM96pwGYhAUucvCzLfm5UcjVRuxz6gH81RnRBmL`, USDC fToken mint `2Wx1tTo8PkTP95NyKoFNPTtcLnYaSowDkExwbHDKAZQu`, USDC lending `98Uy7eonumvRbhQvP5Jt7B3WjNqpndioMF99xvR7sDVa`. Proven by real devnet txs from the author's earlier project; re-proven in this repo on 2 Dec. See `programs/reverie_vault/src/lib.rs` (`lend_deposit`, `lend_withdraw`). |
 | Devnet USDC | Circle `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU` (the only one devnet Lend accepts). Faucet: faucet.circle.com. SOL: faucet.solana.com. |
 | Jupiter Lend mainnet | Earn lists only USDC, USDT, WSOL, JupUSD, EURC, USDS, USDG, USDGO (no long-tail tokens, hence USDC-in only). Rates: `https://lite-api.jup.ag/lend/v1/earn/tokens` (keyless). USDC supply about 3.7% on 2 Dec. |
 | Mainnet BONK-USDC DLMM (first vault's reference market) | `31p1hptjhFo6ZD8oBqkfutNXQKGGPyi7YcEAfsyKW777`, created 1 May 2026, bin step 80, base fee 0.2%, ~$200k TVL. BONK mint `DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263`. Volume is very uneven, so the backtest decides BONK vs JUP-USDC. |
@@ -51,7 +51,7 @@ Hackathon: "Long Tail: a Coingecko API Hackathon on Solana" (Superteam Earn), **
 The PRD's biggest risk is whether **our Anchor program can own a DLMM position through a PDA and add or remove liquidity by CPI**. Settle it first.
 
 1. Scaffold the pnpm monorepo per PRD §10: `programs/reverie_vault`, `packages/core`, `keeper`, `app`, `scripts`, `tests`. Use Anchor and toolchain versions that build on this machine (check `anchor --version`, `solana --version`, `rustc --version`).
-2. Create new devnet keypairs in `keys/` (deployer, keeper, demo-user, replay-bot). Fund them from the faucets. If the faucet limit blocks you, ask the user before moving devnet SOL from any Bide wallet.
+2. Create new devnet keypairs in `keys/` (deployer, keeper, demo-user, replay-bot). Fund them from the faucets. If the faucet limit blocks you, ask the user before moving devnet SOL from the author's other devnet wallets.
 3. `scripts/`: create a mock long-tail token mint (label it mock, e.g. `mBONK`), then create a **DLMM pool** on devnet: mock token / Circle devnet USDC, bin step 80. Seed two-sided liquidity from the deployer. Do a test swap.
 4. **Spike program:** a minimal instruction where the vault PDA:
    - (a) initialises a position it owns
@@ -79,7 +79,7 @@ Then follow the PRD §15 timeline: policy + bin-crossing fee model + backtester 
 
 - A judge can clone, `pnpm install`, and run the backtest and app keyless from cached data, or live with their own key.
 - Devnet end to end: deposit → park → deploy → fill → reverse/hold → roll → in-kind withdraw, with explorer links.
-- The README has an honest "what's new / provenance" section (written from 2 Dec, Bide as reference only, gyro.fi as reference), plus the role of CoinGecko, the use of Solana, and limits.
+- The README has an honest "what's new / provenance" section (written from 2 Dec, the author's earlier project as reference only, gyro.fi as reference), plus the role of CoinGecko, the use of Solana, and limits.
 - A 3-minute video. Program and core tests pass.
 
 ## 7. Open items to raise with the user when relevant

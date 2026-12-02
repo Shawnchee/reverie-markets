@@ -263,5 +263,5 @@ Sell-side vaults once lending markets for long-tail tokens exist; Pyth NAV for d
 
 - **gyro.fi** (Thetanuts): the reference for "a limit order that earns" on EVM, using one-sided Uniswap ranges, idle legs in Aave, and reporting against a plain limit order. Reverie is an independent Solana design: our own program, DLMM instead of Uniswap, Jupiter Lend instead of Aave, and a CoinGecko-driven deploy/park policy. It shares no code with gyro.fi.
 - **Morpho Vault V2:** the curator, allocator and guardian role pattern (simplified here).
-- **Bide** (the author's earlier Solana project): consulted as a design reference only, for Jupiter Lend CPI on devnet and the "agent may try, program decides" pattern. **No code is copied.** All code in this repository is written from 2 Dec 2026, during the hackathon.
+- **The author's earlier Solana project:** consulted as a design reference only, for Jupiter Lend CPI on devnet and the "agent may try, program decides" pattern. **No code is copied.** All code in this repository is written from 2 Dec 2026, during the hackathon.
 - **Theory:** LP ranges as options (Lambert; Panoptic); loss-versus-rebalancing (Milionis et al.).
