@@ -22,6 +22,7 @@ custom-panic = []
 [dependencies]
 anchor-lang = "=1.2.1"
 anchor-spl = { version = "=1.2.1", default-features = false, features = ["solana-v3", "token", "token_2022", "associated_token"] }
+pyth-solana-receiver-sdk = "=2.0.0"
 bytemuck = { version = "1", features = ["derive", "min_const_generics"] }
 
 [lints.rust]

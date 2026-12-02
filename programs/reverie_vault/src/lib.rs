@@ -8,6 +8,9 @@
 //!
 //! The vault PDA signs every CPI with its seeds. The full vault (shares, caps, roll queue)
 //! replaces this once the spike passes.
+//!
+//! 3 Dec spike: `check_price` reads a Pyth `PriceUpdateV2` account with owner, feed id,
+//! Full verification, age and confidence checks (see `pyth.rs`). It changes no state.
 use anchor_lang::prelude::*;
 use anchor_spl::{
     associated_token::AssociatedToken,
@@ -15,6 +18,9 @@ use anchor_spl::{
 };
 
 declare_id!("4qM52KdJ7AamDSfwAcYsjJqF6fguizDFJvxENdxGAUU4");
+
+pub mod pyth;
+use pyth_solana_receiver_sdk::price_update::PriceUpdateV2;
 
 declare_program!(lb_clmm);
 declare_program!(lending);
@@ -35,6 +41,30 @@ const LB_PAIR_TOKEN_Y_OFFSET: usize = LB_PAIR_TOKEN_X_OFFSET + 32;
 #[program]
 pub mod reverie_vault {
     use super::*;
+
+    /// Read and check a Pyth price; logs it and changes nothing. Fails with the SDK's
+    /// `PriceTooOld` / `MismatchedFeedId` / `InsufficientVerificationLevel`, our
+    /// `ConfidenceTooWide` / `NonPositivePrice`, or Anchor's owner/discriminator errors.
+    pub fn check_price(
+        ctx: Context<CheckPrice>,
+        feed_id: [u8; 32],
+        max_age_secs: u64,
+        max_conf_bps: u16,
+    ) -> Result<()> {
+        let clock = Clock::get()?;
+        let s = pyth::read_spot(&ctx.accounts.price_update, &clock, &feed_id, max_age_secs, max_conf_bps)?;
+        let micro_usd = pyth::to_micro_usd(s.price as u64, s.exponent, pyth::Round::Down)?;
+        msg!(
+            "pyth ok: price={} conf={} expo={} publish_time={} age={}s micro_usd={}",
+            s.price,
+            s.conf,
+            s.exponent,
+            s.publish_time,
+            clock.unix_timestamp - s.publish_time,
+            micro_usd
+        );
+        Ok(())
+    }
 
     /// Create the vault PDA for one DLMM pool, plus its token X, token Y and Lend fToken accounts.
     pub fn init_vault(ctx: Context<InitVault>) -> Result<()> {
@@ -336,6 +366,12 @@ fn read_pair(acc: &AccountInfo) -> Result<PairView> {
 // ---------------------------------------------------------------- accounts
 
 #[derive(Accounts)]
+pub struct CheckPrice<'info> {
+    /// Owner (Pyth receiver) and discriminator are checked by `Account`.
+    pub price_update: Account<'info, PriceUpdateV2>,
+}
+
+#[derive(Accounts)]
 pub struct InitVault<'info> {
     #[account(mut)]
     pub authority: Signer<'info>,
@@ -516,4 +552,12 @@ pub enum VaultError {
     BadRange,
     #[msg("Range must sit entirely below the active bin")]
     RangeNotBelowPrice,
+    #[msg("Pyth price is zero or negative")]
+    NonPositivePrice,
+    #[msg("Pyth confidence interval is wider than the allowed bps of price")]
+    ConfidenceTooWide,
+    #[msg("Pyth exponent is outside the supported range")]
+    UnsupportedExponent,
+    #[msg("Price conversion overflowed")]
+    PriceOverflow,
 }
