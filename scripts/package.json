@@ -4,10 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "fetch:cg": "tsx src/fetch-cg.ts",
+    "fetch:cg": "tsx src/fetch-coins.ts",
     "backtest": "tsx src/backtest.ts",
     "backtest:v2": "tsx src/backtest-v2.ts",
-    "spike:pyth": "tsx src/spike-pyth.ts"
+    "spike:pyth": "tsx src/spike-pyth.ts",
+    "fetch:pools": "tsx src/fetch-cg.ts"
   },
   "dependencies": {
     "@anchor-lang/core": "1.2.1",

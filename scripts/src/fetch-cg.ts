@@ -1,4 +1,5 @@
-// pnpm fetch:cg [--pools bonk-usdc,jup-usdc] [--hour-days 183] [--minute-days 210] [--offline]
+// pnpm --filter @reverie/scripts fetch:pools [--pools bonk-usdc,jup-usdc] [--hour-days 183] [--minute-days 210] [--offline]
+// DLMM history (kept from the v1 product). The options product uses fetch-coins.ts (pnpm fetch:cg).
 // Pulls CoinGecko on-chain data for the pool universe and writes compact, timestamped files under
 // data/cache/<slug>/ for keyless judging. Raw API pages go to data/cache/raw/ (gitignored).
 // Uses COINGECKO_API_KEY from .env if set (Pro API); otherwise the public GeckoTerminal API.
