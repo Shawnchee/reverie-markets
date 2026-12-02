@@ -1,0 +1,722 @@
+{
+ "attribution": "Data by CoinGecko API",
+ "label": "model and policy outputs from cached CoinGecko data",
+ "dataAsOf": "2026-12-02T16:07:19.648Z",
+ "policy": {
+  "minHistoryDays": 90,
+  "minCoverage": 0.95,
+  "maxSessionVarianceRatio": 4,
+  "depthFraction": 0.05,
+  "minViableNotionalUsd": 25000,
+  "calibrationMove": 0.1,
+  "calibrationWarnPts": 0.03
+ },
+ "results": [
+  {
+   "symbol": "SOL",
+   "coinId": "solana",
+   "verdict": "pass",
+   "failReasons": [],
+   "warnings": [
+    "Honeypot flag: unknown"
+   ],
+   "checks": [
+    {
+     "id": "mintAuthority",
+     "label": "Mint authority",
+     "measured": "no",
+     "threshold": "must be revoked",
+     "status": "pass"
+    },
+    {
+     "id": "freezeAuthority",
+     "label": "Freeze authority",
+     "measured": "no",
+     "threshold": "must be revoked",
+     "status": "pass"
+    },
+    {
+     "id": "pythFeed",
+     "label": "Pyth feed (settlement)",
+     "measured": "ef0d8b6f…",
+     "threshold": "a Pyth price feed",
+     "status": "pass"
+    },
+    {
+     "id": "history",
+     "label": "Hourly history",
+     "measured": "365 days",
+     "threshold": "≥ 90 days",
+     "status": "pass"
+    },
+    {
+     "id": "coverage",
+     "label": "Hourly coverage",
+     "measured": "100.0%",
+     "threshold": "≥ 95%",
+     "status": "pass"
+    },
+    {
+     "id": "session",
+     "label": "Trades as a 24/7 asset",
+     "measured": "1.9× variance per hour in US equity hours",
+     "threshold": "≤ 4×",
+     "status": "pass"
+    },
+    {
+     "id": "size",
+     "label": "Max vault size (underlying notional per epoch)",
+     "measured": "puts $11,118,629, call spreads $9,229,711",
+     "threshold": "≥ $25,000 (= 5% of CEX ±2% depth)",
+     "status": "pass",
+     "note": "depth from 96 venues with non-zero depth, one snapshot (2026-12-02); CoinGecko gives no trust score on these tickers, so venues are not filtered by trust"
+    },
+    {
+     "id": "calibration_fall",
+     "label": "Model vs history: weekly fall ≥ 10%",
+     "measured": "model 12.6%, happened 11.9% of 329 weeks",
+     "threshold": "warn if happened − model > 3% pts",
+     "status": "info"
+    },
+    {
+     "id": "calibration_rise",
+     "label": "Model vs history: weekly rise ≥ 10%",
+     "measured": "model 12.9%, happened 9.4% of 329 weeks",
+     "threshold": "warn if happened − model > 3% pts",
+     "status": "info"
+    },
+    {
+     "id": "honeypot",
+     "label": "Honeypot flag",
+     "measured": "unknown",
+     "status": "unknown"
+    },
+    {
+     "id": "gtScore",
+     "label": "GeckoTerminal score",
+     "measured": "90",
+     "status": "info",
+     "note": "CoinGecko's composite; shown, not used to gate"
+    },
+    {
+     "id": "holders",
+     "label": "Top 10 holders",
+     "measured": "60.5%",
+     "status": "info",
+     "note": "includes exchanges and treasuries; shown, not used to gate"
+    },
+    {
+     "id": "onchain",
+     "label": "On-chain pool reserves (top 20 pools)",
+     "measured": "$5,702,435,159",
+     "status": "info",
+     "note": "sums both sides of every pool, including pairs with other tokens; context only"
+    }
+   ],
+   "spotUsd": 72.17108483517322,
+   "sigma": 0.7310910992248281,
+   "maxNotionalPutUsd": 11118628.912701475,
+   "maxNotionalCallUsd": 9229711.337668521,
+   "calibration": {
+    "windows": 329,
+    "modelFall": 0.12635222865425752,
+    "realisedFall": 0.11854103343465046,
+    "modelRise": 0.12892205158203357,
+    "realisedRise": 0.09422492401215805
+   }
+  },
+  {
+   "symbol": "JUP",
+   "coinId": "jupiter-exchange-solana",
+   "verdict": "pass",
+   "failReasons": [],
+   "warnings": [
+    "Honeypot flag: unknown"
+   ],
+   "checks": [
+    {
+     "id": "mintAuthority",
+     "label": "Mint authority",
+     "measured": "no",
+     "threshold": "must be revoked",
+     "status": "pass"
+    },
+    {
+     "id": "freezeAuthority",
+     "label": "Freeze authority",
+     "measured": "no",
+     "threshold": "must be revoked",
+     "status": "pass"
+    },
+    {
+     "id": "pythFeed",
+     "label": "Pyth feed (settlement)",
+     "measured": "0a0408d6…",
+     "threshold": "a Pyth price feed",
+     "status": "pass"
+    },
+    {
+     "id": "history",
+     "label": "Hourly history",
+     "measured": "365 days",
+     "threshold": "≥ 90 days",
+     "status": "pass"
+    },
+    {
+     "id": "coverage",
+     "label": "Hourly coverage",
+     "measured": "100.0%",
+     "threshold": "≥ 95%",
+     "status": "pass"
+    },
+    {
+     "id": "session",
+     "label": "Trades as a 24/7 asset",
+     "measured": "1.7× variance per hour in US equity hours",
+     "threshold": "≤ 4×",
+     "status": "pass"
+    },
+    {
+     "id": "size",
+     "label": "Max vault size (underlying notional per epoch)",
+     "measured": "puts $363,839, call spreads $328,321",
+     "threshold": "≥ $25,000 (= 5% of CEX ±2% depth)",
+     "status": "pass",
+     "note": "depth from 92 venues with non-zero depth, one snapshot (2026-12-02); CoinGecko gives no trust score on these tickers, so venues are not filtered by trust"
+    },
+    {
+     "id": "calibration_fall",
+     "label": "Model vs history: weekly fall ≥ 10%",
+     "measured": "model 23.8%, happened 17.3% of 329 weeks",
+     "threshold": "warn if happened − model > 3% pts",
+     "status": "info"
+    },
+    {
+     "id": "calibration_rise",
+     "label": "Model vs history: weekly rise ≥ 10%",
+     "measured": "model 21.8%, happened 21.9% of 329 weeks",
+     "threshold": "warn if happened − model > 3% pts",
+     "status": "info"
+    },
+    {
+     "id": "honeypot",
+     "label": "Honeypot flag",
+     "measured": "unknown",
+     "status": "unknown"
+    },
+    {
+     "id": "gtScore",
+     "label": "GeckoTerminal score",
+     "measured": "90",
+     "status": "info",
+     "note": "CoinGecko's composite; shown, not used to gate"
+    },
+    {
+     "id": "holders",
+     "label": "Top 10 holders",
+     "measured": "64.6%",
+     "status": "info",
+     "note": "includes exchanges and treasuries; shown, not used to gate"
+    },
+    {
+     "id": "noDepthVolume",
+     "label": "24h volume on venues with no depth",
+     "measured": "$21,671,948",
+     "status": "info",
+     "note": "not counted in depth"
+    },
+    {
+     "id": "onchain",
+     "label": "On-chain pool reserves (top 20 pools)",
+     "measured": "$3,756,204",
+     "status": "info",
+     "note": "sums both sides of every pool, including pairs with other tokens; context only"
+    }
+   ],
+   "spotUsd": 0.23940052288313401,
+   "sigma": 1.053004406416127,
+   "maxNotionalPutUsd": 363838.6150272971,
+   "maxNotionalCallUsd": 328321.03019939223,
+   "calibration": {
+    "windows": 329,
+    "modelFall": 0.2383597066937949,
+    "realisedFall": 0.17325227963525835,
+    "modelRise": 0.217515687861076,
+    "realisedRise": 0.2188449848024316
+   }
+  },
+  {
+   "symbol": "PUMP",
+   "coinId": "pump-fun",
+   "verdict": "pass",
+   "failReasons": [],
+   "warnings": [
+    "Honeypot flag: unknown"
+   ],
+   "checks": [
+    {
+     "id": "mintAuthority",
+     "label": "Mint authority",
+     "measured": "no",
+     "threshold": "must be revoked",
+     "status": "pass"
+    },
+    {
+     "id": "freezeAuthority",
+     "label": "Freeze authority",
+     "measured": "no",
+     "threshold": "must be revoked",
+     "status": "pass"
+    },
+    {
+     "id": "pythFeed",
+     "label": "Pyth feed (settlement)",
+     "measured": "7a01fca2…",
+     "threshold": "a Pyth price feed",
+     "status": "pass"
+    },
+    {
+     "id": "history",
+     "label": "Hourly history",
+     "measured": "365 days",
+     "threshold": "≥ 90 days",
+     "status": "pass"
+    },
+    {
+     "id": "coverage",
+     "label": "Hourly coverage",
+     "measured": "100.0%",
+     "threshold": "≥ 95%",
+     "status": "pass"
+    },
+    {
+     "id": "session",
+     "label": "Trades as a 24/7 asset",
+     "measured": "1.6× variance per hour in US equity hours",
+     "threshold": "≤ 4×",
+     "status": "pass"
+    },
+    {
+     "id": "size",
+     "label": "Max vault size (underlying notional per epoch)",
+     "measured": "puts $381,179, call spreads $291,080",
+     "threshold": "≥ $25,000 (= 5% of CEX ±2% depth)",
+     "status": "pass",
+     "note": "depth from 86 venues with non-zero depth, one snapshot (2026-12-02); CoinGecko gives no trust score on these tickers, so venues are not filtered by trust"
+    },
+    {
+     "id": "calibration_fall",
+     "label": "Model vs history: weekly fall ≥ 10%",
+     "measured": "model 29.1%, happened 23.4% of 329 weeks",
+     "threshold": "warn if happened − model > 3% pts",
+     "status": "info"
+    },
+    {
+     "id": "calibration_rise",
+     "label": "Model vs history: weekly rise ≥ 10%",
+     "measured": "model 25.3%, happened 25.8% of 329 weeks",
+     "threshold": "warn if happened − model > 3% pts",
+     "status": "info"
+    },
+    {
+     "id": "honeypot",
+     "label": "Honeypot flag",
+     "measured": "unknown",
+     "status": "unknown"
+    },
+    {
+     "id": "gtScore",
+     "label": "GeckoTerminal score",
+     "measured": "87",
+     "status": "info",
+     "note": "CoinGecko's composite; shown, not used to gate"
+    },
+    {
+     "id": "holders",
+     "label": "Top 10 holders",
+     "measured": "59.6%",
+     "status": "info",
+     "note": "includes exchanges and treasuries; shown, not used to gate"
+    },
+    {
+     "id": "onchain",
+     "label": "On-chain pool reserves (top 20 pools)",
+     "measured": "$26,241,021",
+     "status": "info",
+     "note": "sums both sides of every pool, including pairs with other tokens; context only"
+    }
+   ],
+   "spotUsd": 0.0029106538531465543,
+   "sigma": 1.1483395920159323,
+   "maxNotionalPutUsd": 381178.56155471934,
+   "maxNotionalCallUsd": 291080.09616698854,
+   "calibration": {
+    "windows": 329,
+    "modelFall": 0.2906443927049456,
+    "realisedFall": 0.23404255319148937,
+    "modelRise": 0.25284672082843984,
+    "realisedRise": 0.25835866261398177
+   }
+  },
+  {
+   "symbol": "BONK",
+   "coinId": "bonk",
+   "verdict": "pass",
+   "failReasons": [],
+   "warnings": [
+    "Honeypot flag: unknown"
+   ],
+   "checks": [
+    {
+     "id": "mintAuthority",
+     "label": "Mint authority",
+     "measured": "no",
+     "threshold": "must be revoked",
+     "status": "pass"
+    },
+    {
+     "id": "freezeAuthority",
+     "label": "Freeze authority",
+     "measured": "no",
+     "threshold": "must be revoked",
+     "status": "pass"
+    },
+    {
+     "id": "pythFeed",
+     "label": "Pyth feed (settlement)",
+     "measured": "72b02121…",
+     "threshold": "a Pyth price feed",
+     "status": "pass"
+    },
+    {
+     "id": "history",
+     "label": "Hourly history",
+     "measured": "365 days",
+     "threshold": "≥ 90 days",
+     "status": "pass"
+    },
+    {
+     "id": "coverage",
+     "label": "Hourly coverage",
+     "measured": "100.0%",
+     "threshold": "≥ 95%",
+     "status": "pass"
+    },
+    {
+     "id": "session",
+     "label": "Trades as a 24/7 asset",
+     "measured": "1.5× variance per hour in US equity hours",
+     "threshold": "≤ 4×",
+     "status": "pass"
+    },
+    {
+     "id": "size",
+     "label": "Max vault size (underlying notional per epoch)",
+     "measured": "puts $348,383, call spreads $309,037",
+     "threshold": "≥ $25,000 (= 5% of CEX ±2% depth)",
+     "status": "pass",
+     "note": "depth from 94 venues with non-zero depth, one snapshot (2026-12-02); CoinGecko gives no trust score on these tickers, so venues are not filtered by trust"
+    },
+    {
+     "id": "calibration_fall",
+     "label": "Model vs history: weekly fall ≥ 10%",
+     "measured": "model 23.4%, happened 26.1% of 329 weeks",
+     "threshold": "warn if happened − model > 3% pts",
+     "status": "info"
+    },
+    {
+     "id": "calibration_rise",
+     "label": "Model vs history: weekly rise ≥ 10%",
+     "measured": "model 21.5%, happened 10.6% of 329 weeks",
+     "threshold": "warn if happened − model > 3% pts",
+     "status": "info"
+    },
+    {
+     "id": "honeypot",
+     "label": "Honeypot flag",
+     "measured": "unknown",
+     "status": "unknown"
+    },
+    {
+     "id": "gtScore",
+     "label": "GeckoTerminal score",
+     "measured": "62",
+     "status": "info",
+     "note": "CoinGecko's composite; shown, not used to gate"
+    },
+    {
+     "id": "holders",
+     "label": "Top 10 holders",
+     "measured": "40.6%",
+     "status": "info",
+     "note": "includes exchanges and treasuries; shown, not used to gate"
+    },
+    {
+     "id": "noDepthVolume",
+     "label": "24h volume on venues with no depth",
+     "measured": "$18,213",
+     "status": "info",
+     "note": "not counted in depth"
+    },
+    {
+     "id": "onchain",
+     "label": "On-chain pool reserves (top 20 pools)",
+     "measured": "$665,512",
+     "status": "info",
+     "note": "sums both sides of every pool, including pairs with other tokens; context only"
+    }
+   ],
+   "spotUsd": 0.0000021620367378270883,
+   "sigma": 0.8681846772310012,
+   "maxNotionalPutUsd": 348382.5642033646,
+   "maxNotionalCallUsd": 309036.83479250147,
+   "calibration": {
+    "windows": 329,
+    "modelFall": 0.23413190126279734,
+    "realisedFall": 0.2613981762917933,
+    "modelRise": 0.21522643007549924,
+    "realisedRise": 0.10638297872340426
+   }
+  },
+  {
+   "symbol": "MET",
+   "coinId": "meteora",
+   "verdict": "pass",
+   "failReasons": [],
+   "warnings": [
+    "Honeypot flag: unknown"
+   ],
+   "checks": [
+    {
+     "id": "mintAuthority",
+     "label": "Mint authority",
+     "measured": "no",
+     "threshold": "must be revoked",
+     "status": "pass"
+    },
+    {
+     "id": "freezeAuthority",
+     "label": "Freeze authority",
+     "measured": "no",
+     "threshold": "must be revoked",
+     "status": "pass"
+    },
+    {
+     "id": "pythFeed",
+     "label": "Pyth feed (settlement)",
+     "measured": "0292e0f4…",
+     "threshold": "a Pyth price feed",
+     "status": "pass"
+    },
+    {
+     "id": "history",
+     "label": "Hourly history",
+     "measured": "365 days",
+     "threshold": "≥ 90 days",
+     "status": "pass"
+    },
+    {
+     "id": "coverage",
+     "label": "Hourly coverage",
+     "measured": "100.0%",
+     "threshold": "≥ 95%",
+     "status": "pass"
+    },
+    {
+     "id": "session",
+     "label": "Trades as a 24/7 asset",
+     "measured": "1.0× variance per hour in US equity hours",
+     "threshold": "≤ 4×",
+     "status": "pass"
+    },
+    {
+     "id": "size",
+     "label": "Max vault size (underlying notional per epoch)",
+     "measured": "puts $67,311, call spreads $54,922",
+     "threshold": "≥ $25,000 (= 5% of CEX ±2% depth)",
+     "status": "pass",
+     "note": "depth from 74 venues with non-zero depth, one snapshot (2026-12-02); CoinGecko gives no trust score on these tickers, so venues are not filtered by trust"
+    },
+    {
+     "id": "calibration_fall",
+     "label": "Model vs history: weekly fall ≥ 10%",
+     "measured": "model 29.3%, happened 27.1% of 329 weeks",
+     "threshold": "warn if happened − model > 3% pts",
+     "status": "info"
+    },
+    {
+     "id": "calibration_rise",
+     "label": "Model vs history: weekly rise ≥ 10%",
+     "measured": "model 25.3%, happened 18.5% of 329 weeks",
+     "threshold": "warn if happened − model > 3% pts",
+     "status": "info"
+    },
+    {
+     "id": "honeypot",
+     "label": "Honeypot flag",
+     "measured": "unknown",
+     "status": "unknown"
+    },
+    {
+     "id": "gtScore",
+     "label": "GeckoTerminal score",
+     "measured": "87",
+     "status": "info",
+     "note": "CoinGecko's composite; shown, not used to gate"
+    },
+    {
+     "id": "holders",
+     "label": "Top 10 holders",
+     "measured": "80.0%",
+     "status": "info",
+     "note": "includes exchanges and treasuries; shown, not used to gate"
+    },
+    {
+     "id": "onchain",
+     "label": "On-chain pool reserves (top 20 pools)",
+     "measured": "$4,980,244",
+     "status": "info",
+     "note": "sums both sides of every pool, including pairs with other tokens; context only"
+    }
+   ],
+   "spotUsd": 0.17708319923989851,
+   "sigma": 1.0295466022275064,
+   "maxNotionalPutUsd": 67311.23710109353,
+   "maxNotionalCallUsd": 54921.65430454668,
+   "calibration": {
+    "windows": 329,
+    "modelFall": 0.2932322678886112,
+    "realisedFall": 0.270516717325228,
+    "modelRise": 0.2534285494877405,
+    "realisedRise": 0.18541033434650456
+   }
+  },
+  {
+   "symbol": "TSLAx",
+   "coinId": "tesla-xstock",
+   "verdict": "fail",
+   "failReasons": [
+    "Mint authority: yes (the issuer can unilaterally mint or freeze, so it can move or halt the price the vault settles on)",
+    "Freeze authority: yes (the issuer can unilaterally mint or freeze, so it can move or halt the price the vault settles on)",
+    "Trades as a 24/7 asset: 9.3× variance per hour in US equity hours (price discovery happens in an external market session; hourly vol and a Friday expiry misprice it)"
+   ],
+   "warnings": [
+    "Honeypot flag: unknown"
+   ],
+   "checks": [
+    {
+     "id": "mintAuthority",
+     "label": "Mint authority",
+     "measured": "yes",
+     "threshold": "must be revoked",
+     "status": "fail",
+     "note": "the issuer can unilaterally mint or freeze, so it can move or halt the price the vault settles on"
+    },
+    {
+     "id": "freezeAuthority",
+     "label": "Freeze authority",
+     "measured": "yes",
+     "threshold": "must be revoked",
+     "status": "fail",
+     "note": "the issuer can unilaterally mint or freeze, so it can move or halt the price the vault settles on"
+    },
+    {
+     "id": "pythFeed",
+     "label": "Pyth feed (settlement)",
+     "measured": "47a15647…",
+     "threshold": "a Pyth price feed",
+     "status": "pass"
+    },
+    {
+     "id": "history",
+     "label": "Hourly history",
+     "measured": "365 days",
+     "threshold": "≥ 90 days",
+     "status": "pass"
+    },
+    {
+     "id": "coverage",
+     "label": "Hourly coverage",
+     "measured": "100.0%",
+     "threshold": "≥ 95%",
+     "status": "pass"
+    },
+    {
+     "id": "session",
+     "label": "Trades as a 24/7 asset",
+     "measured": "9.3× variance per hour in US equity hours",
+     "threshold": "≤ 4×",
+     "status": "fail",
+     "note": "price discovery happens in an external market session; hourly vol and a Friday expiry misprice it"
+    },
+    {
+     "id": "size",
+     "label": "Max vault size (underlying notional per epoch)",
+     "measured": "puts $986,617, call spreads $1,011,047",
+     "threshold": "≥ $25,000 (= 5% of CEX ±2% depth)",
+     "status": "pass",
+     "note": "depth from 33 venues with non-zero depth, one snapshot (2026-12-02); CoinGecko gives no trust score on these tickers, so venues are not filtered by trust"
+    },
+    {
+     "id": "calibration_fall",
+     "label": "Model vs history: weekly fall ≥ 10%",
+     "measured": "model 5.2%, happened 3.6% of 329 weeks",
+     "threshold": "warn if happened − model > 3% pts",
+     "status": "info"
+    },
+    {
+     "id": "calibration_rise",
+     "label": "Model vs history: weekly rise ≥ 10%",
+     "measured": "model 6.1%, happened 4.6% of 329 weeks",
+     "threshold": "warn if happened − model > 3% pts",
+     "status": "info"
+    },
+    {
+     "id": "honeypot",
+     "label": "Honeypot flag",
+     "measured": "unknown",
+     "status": "unknown"
+    },
+    {
+     "id": "gtScore",
+     "label": "GeckoTerminal score",
+     "measured": "79",
+     "status": "info",
+     "note": "CoinGecko's composite; shown, not used to gate"
+    },
+    {
+     "id": "holders",
+     "label": "Top 10 holders",
+     "measured": "64.8%",
+     "status": "info",
+     "note": "includes exchanges and treasuries; shown, not used to gate"
+    },
+    {
+     "id": "noDepthVolume",
+     "label": "24h volume on venues with no depth",
+     "measured": "$23",
+     "status": "info",
+     "note": "not counted in depth"
+    },
+    {
+     "id": "onchain",
+     "label": "On-chain pool reserves (top 20 pools)",
+     "measured": "$3,124,349",
+     "status": "info",
+     "note": "sums both sides of every pool, including pairs with other tokens; context only"
+    }
+   ],
+   "spotUsd": 422.3152465275051,
+   "sigma": 0.6287365034417016,
+   "maxNotionalPutUsd": 0,
+   "maxNotionalCallUsd": 0,
+   "calibration": {
+    "windows": 329,
+    "modelFall": 0.05218401312527485,
+    "realisedFall": 0.0364741641337386,
+    "modelRise": 0.061252634064679276,
+    "realisedRise": 0.04559270516717325
+   }
+  }
+ ]
+}
