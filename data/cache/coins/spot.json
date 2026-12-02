@@ -1,0 +1,30 @@
+{
+ "attribution": "Data by CoinGecko API",
+ "fetchedAt": "2026-12-02T16:06:57.809Z",
+ "prices": {
+  "solana": {
+   "usd": 72.08,
+   "last_updated_at": 1796227585
+  },
+  "jupiter-exchange-solana": {
+   "usd": 0.239429,
+   "last_updated_at": 1796227585
+  },
+  "pump-fun": {
+   "usd": 0.0029129,
+   "last_updated_at": 1796227598
+  },
+  "bonk": {
+   "usd": 0.00000216,
+   "last_updated_at": 1796227585
+  },
+  "meteora": {
+   "usd": 0.177453,
+   "last_updated_at": 1796227585
+  },
+  "tesla-xstock": {
+   "usd": 422.84,
+   "last_updated_at": 1796227585
+  }
+ }
+}
