@@ -127,3 +127,30 @@ export function volCone(
     };
   });
 }
+
+export interface JumpStats {
+  /** Returns counted. */
+  periods: number;
+  /** Periods whose simple return was at least +threshold or at most −threshold. */
+  up: number;
+  down: number;
+  /** Largest single-period fall and rise (simple returns, e.g. −0.18). */
+  worst: number;
+  best: number;
+}
+
+/** How often the token moved by `threshold` (e.g. 0.1 = 10%) or more in one period. */
+export function jumpStats(closes: number[], threshold = 0.1): JumpStats {
+  if (!(threshold > 0)) throw new Error("threshold must be > 0");
+  let up = 0, down = 0, worst = 0, best = 0;
+  for (let i = 1; i < closes.length; i++) {
+    if (!(closes[i - 1] > 0 && closes[i] > 0)) throw new Error(`closes must be > 0 (index ${i})`);
+    const r = closes[i] / closes[i - 1] - 1;
+    // 1e-12 tolerance: 99 / 110 − 1 is −0.0999…98 in floating point but is a 10% fall.
+    if (r >= threshold - 1e-12) up++;
+    if (r <= -threshold + 1e-12) down++;
+    worst = Math.min(worst, r);
+    best = Math.max(best, r);
+  }
+  return { periods: Math.max(closes.length - 1, 0), up, down, worst, best };
+}
