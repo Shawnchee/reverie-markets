@@ -1,0 +1,26 @@
+# LiteSVM tests for programs/reverie_vault against the real Jupiter Lend programs (devnet snapshot).
+# Own crate and toolchain: litesvm 0.18 needs rustc 1.97.1, the program builds on the repo's 1.89.
+# Run: pnpm build:program && pnpm fixtures (once) && pnpm test:program
+[package]
+name = "reverie_program_tests"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+
+[dev-dependencies]
+reverie_vault = { path = "../../programs/reverie_vault" }
+anchor-lang = { version = "=1.2.1", features = ["init-if-needed"] }
+anchor-spl = { version = "=1.2.1", default-features = false, features = ["solana-v3", "token", "token_2022", "associated_token"] }
+pyth-solana-receiver-sdk = "=2.0.0"
+litesvm = "0.18"
+solana-keypair = "3.1"
+solana-signer = "3.0"
+solana-transaction = "4.1"
+solana-account = "4.3"
+solana-compute-budget-interface = "3"
+base64 = "0.22"
+serde_json = "1"
