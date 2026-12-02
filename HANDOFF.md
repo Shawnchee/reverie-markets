@@ -4,85 +4,86 @@ You are picking up a solo hackathon build. Read this, then `PRD.md` (the source 
 
 ## 1. What we're building (30 seconds)
 
-A USDC vault on Solana that buys long-tail tokens on dips.
+Options vaults for long-tail Solana tokens that have no options market.
 
-- USDC parks in **Jupiter Lend Earn** while the price is far from the buy zone.
-- When the price gets close, the keeper moves it into a **one-sided Meteora DLMM range** below the price. Classic DLMM only: `lb_clmm`, not DLMM Pro or DBC.
-- The range fills bin by bin as the price falls and earns real swap fees.
-- **CoinGecko API** (Analyst plan) picks the pool, flags rug risk, gives volatility for the deploy rule, estimates fees from bin crossings, and backtests the policy on real pool history, including dead pools.
+- A depositor puts USDC in a vault that sells one weekly European option series: a cash-secured put, a put credit spread or a call credit spread. A covered call on SOL is a stretch.
+- All collateral and premium sit in **Jupiter Lend Earn** the whole time.
+- The **pricing engine** runs Black-Scholes on **CoinGecko** realised vol and posts the ask. The program enforces a floor.
+- **Pyth** settles in USDC.
+- **Pivoted on 2 Dec from a DLMM dip-buying vault** (PRD §16). Meteora DLMM is no longer in the product.
 
-Hackathon: "Long Tail: a Coingecko API Hackathon on Solana" (Superteam Earn), **Trading & Financial Markets** track. Judges: usefulness, CoinGecko data driving the product, runs end to end from the README, meaningful Solana use, design/demo. Track lens: **"are the numbers right, and is the risk handled?"**
+Hackathon: "Long Tail: a Coingecko API Hackathon on Solana" (Superteam Earn), Trading & Financial Markets track. Judges look at:
+- usefulness
+- CoinGecko data driving the product
+- runs end to end from the README
+- meaningful Solana use
+- design and demo
+
+Track lens: **"are the numbers right, and is the risk handled?"**
 
 ## 2. Hard rules (do not break)
 
-1. **Devnet only. The user will not spend any money.** No mainnet transactions, no paid services. Devnet SOL from the faucet only.
-2. **Clean rebuild.** All code is written fresh in this repo. The author's earlier Solana project (local path in private notes) may be **read for design ideas only** (Jupiter Lend devnet CPI, Anchor patterns, LiteSVM tests). **Never copy files or code blocks from it.** The README will say it was a reference only, and that has to stay true.
-3. **Secrets.** `COINGECKO_API_KEY` lives in `.env` (gitignored). The user has an Analyst key and will put it there; ask them if it's missing, never invent one.
-   - Server-side only: header `x-cg-pro-api-key`, base `https://pro-api.coingecko.com/api/v3`.
-   - Never log it, never put it in `NEXT_PUBLIC_*`, never commit it.
-   - Keypairs go in `keys/` (gitignored, chmod 600).
-   - Leaked keys disqualify the entry. Check `git diff --cached` before every commit.
-4. **No fabricated numbers.** Fabricated results also disqualify.
-   - Fees are shown as a band, never as a single APY headline.
-   - Every devnet number is labelled devnet; every simulated swap is labelled simulated.
-   - Cached CoinGecko data shows its fetch time.
-   - Show losing cases.
-5. **Attribution.** Show "Data by CoinGecko API" wherever CoinGecko data appears.
-6. **Minimal tech.** Add a dependency or service only if the PRD needs it. Already cut on purpose: AI copilot, Python, Postgres, CoinGecko WebSocket, Pyth, timelocks, the covered-call side, multiple vaults, Blinks.
-7. **Git.** Commit only when the user asks. They want **small, modular commits scoped by subsystem** (e.g. `feat(core): bin math`, `feat(program): vault init + deposit`). **No `Co-Authored-By: Claude` trailer.** No push unless asked.
-8. **Planning.** For design or scope decisions, the user wants **Fable 5.2 as the advisor/planner**: spawn a subagent with `model: "fable"`, advise only, no code. Implementation is yours.
-9. **Communication.** The user likes short, plain answers; tables when comparing things. Be honest first: if something won't work or the numbers are bad, say so plainly.
+1. **Devnet only. The user will not spend any money.** Devnet SOL from the faucet only. Read-only mainnet queries (prices, accounts) are fine.
+2. **Clean rebuild.** All code is written fresh in this repo. The author's earlier Solana project (local path in private notes) may be read for design ideas only. **Never copy code from it, and never write its name in this repo.**
+3. **Secrets.** `COINGECKO_API_KEY` and `SOLANA_RPC_URL` (Helius, contains a key) live in `.env` (gitignored).
+   - CoinGecko key: server-side only, header `x-cg-pro-api-key`. Never log it, never put it in `NEXT_PUBLIC_*`, never commit it.
+   - Keypairs go in `keys/` (gitignored).
+   - Check `git diff --cached` before every commit. Leaked keys disqualify the entry.
+4. **No fabricated numbers.**
+   - Model prices are labelled "model: Black-Scholes at realised vol". Devnet numbers are labelled devnet; taker-bot buys are labelled "simulated buyer (our bot)".
+   - No APY headline. Show losing cases (see `docs/PUT-VS-LIMIT.md`).
+5. **Attribution:** "Data by CoinGecko API" wherever CoinGecko data appears.
+6. **Git:** small commits scoped by subsystem. **No Claude co-author trailer and no "Generated with Claude Code" line, ever.** The user has asked for commits and pushes to the private GitHub repo as work lands.
+7. **Planning:** for design or scope decisions, consult **Fable 5.2** (`model: "fable"` subagent, advise only).
+8. **Communication:** short, plain, honest first; tables for comparisons.
 
 ## 3. Verified facts (don't re-research)
 
 | Thing | Value |
 |---|---|
-| Meteora DLMM program (mainnet = devnet) | `LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo`. TS SDK `@meteora-ag/dlmm`. Program source closed; IDL + CPI layouts (`add_liquidity2`, `remove_liquidity2`, `claim_fee2`) published at docs.meteora.ag. Also has `initialize_position_pda`, `initialize_position_by_operator`. |
-| DLMM facts | Bins are constant-sum; price `(1 + binStep/1e4)^binId` (adjust for decimals); bin arrays of 70 bins; positions 70 bins default, up to 1,400 (PositionV2); position rent ~0.059 SOL (refundable), new bin array ~0.075 SOL (not refundable). A Meteora docs MCP server is available in this environment (`mcp__meteora__*`). |
-| Jupiter Lend devnet (works; the SDK only lists mainnet IDs, so ignore that) | Lending program `7tjE28izRUjzmxC1QNXnNwcc4N82CNYCexf3k8mw67s3`, Liquidity `5uDkCoM96pwGYhAUucvCzLfm5UcjVRuxz6gH81RnRBmL`, USDC fToken mint `2Wx1tTo8PkTP95NyKoFNPTtcLnYaSowDkExwbHDKAZQu`, USDC lending `98Uy7eonumvRbhQvP5Jt7B3WjNqpndioMF99xvR7sDVa`. Proven by real devnet txs from the author's earlier project; re-proven in this repo on 2 Dec. See `programs/reverie_vault/src/lib.rs` (`lend_deposit`, `lend_withdraw`). |
-| Devnet USDC | Circle `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU` (the only one devnet Lend accepts). Faucet: faucet.circle.com. SOL: faucet.solana.com. |
-| Jupiter Lend mainnet | Earn lists only USDC, USDT, WSOL, JupUSD, EURC, USDS, USDG, USDGO (no long-tail tokens, hence USDC-in only). Rates: `https://lite-api.jup.ag/lend/v1/earn/tokens` (keyless). USDC supply about 3.7% on 2 Dec. |
-| Mainnet BONK-USDC DLMM (first vault's reference market) | `31p1hptjhFo6ZD8oBqkfutNXQKGGPyi7YcEAfsyKW777`, created 1 May 2026, bin step 80, base fee 0.2%, ~$200k TVL. BONK mint `DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263`. Volume is very uneven, so the backtest decides BONK vs JUP-USDC. |
-| CoinGecko Analyst | 500k credits/mo, 500 rpm. Onchain network id `solana`. Pool OHLCV `/onchain/networks/solana/pools/{addr}/ohlcv/{day|hour|minute}` (limit 1000, ≤6-month range per call, page with `before_timestamp`, history from ~Sep 2021). Trades `/pools/{addr}/trades` and `/trades/range` (≤30 days). `/onchain/pools/megafilter`, token `/info` (GT score, mint/freeze authority, holders), `top_holders`. **No options data, no implied volatility, no per-bin liquidity history, no DLMM variable-fee history.** |
-| Public no-key fallback for quick probes | `https://api.geckoterminal.com/api/v2/...` (same shapes, lower limits). Minute OHLCV, trades and pool endpoints were checked live against the BONK pool. |
+| Program | `programs/reverie_vault`, id `4qM52KdJ7AamDSfwAcYsjJqF6fguizDFJvxENdxGAUU4`. Anchor 1.2.1. Build with `pnpm build:program` (`anchor build --arch v0`; devnet rejects SBPF v3). After changing `idls/*.json`, run `cargo clean -p reverie_vault` (`declare_program!` doesn't track IDL changes). Currently holds the old spike instructions (DLMM + Lend); to be rewritten per PRD §8 |
+| Jupiter Lend devnet | Lending `7tjE28izRUjzmxC1QNXnNwcc4N82CNYCexf3k8mw67s3`, Liquidity `5uDkCoM96pwGYhAUucvCzLfm5UcjVRuxz6gH81RnRBmL`. Markets: USDC, EURC, WSOL (+1 unidentified). The vault PDA's USDC deposit/withdraw by CPI is proven. WSOL deposit/withdraw is proven at wallet level (`scripts/src/spike-lend-sol.ts`). `idls/lending.json` has `liquidity_program` patched to writable. Withdraw slightly less than deposited (rounding) |
+| Jupiter Lend mainnet | Earn: USDC 3.65%, WSOL 3.01%, plus stablecoins only (2 Dec, `https://lite-api.jup.ag/lend/v1/earn/tokens`). No JUP, BONK, PUMP or MET |
+| Pyth on devnet | Receiver `rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ` and push oracle `pythWSnswVUd12oZpeFP8e9CVaEqJg25g1Vtc2biRsT` are deployed. Feed account = PDA of the push oracle with seeds [u16 shard 0 LE, feed id]. SOL `7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE` (fresh), JUP `7dbob1psH1iZBS7qPsm3Kwbf5DzSXK8Jyg31CTgTnxH5` (~6 min old). BONK, PUMP and MET are stale (15–68 days): post our own Hermes update to use them. Feed ids: SOL `ef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d`, JUP `0a0408d619e9380abad35060f9192039ed5042fa6f82301d0e48bb52be830996`, PUMP `7a01fca212788bba7c5bf8c9efd576a8a722f070d2c17596ff7bb609b8d5c3b9` (Hermes `/v2/price_feeds`) |
+| CoinGecko (Analyst, 500 rpm, 500k/mo) | No options, IV or Greeks. Works: `/coins/{id}/ohlc/range` hourly (31 days per call), `/market_chart/range` hourly (100 days per call, from 2018), `/simple/price`, `/derivatives/underlyings` (funding, OI), onchain token OHLCV minute/hour, token `info`, `top_holders`, `holders_chart`, token pools, `/coins/{id}/tickers?depth=true`. 5m/1m history is Enterprise only. Coin ids: `solana`, `jupiter-exchange-solana`, `pump-fun`, `bonk` |
+| Devnet USDC | Circle `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU` |
+| Wallets (`keys/`) | deployer `CGyVRs7v…uXu9v` (~5 SOL, ~35 USDC), keeper `CNhT3Sc2…oBLH`, demo-user, replay-bot (reuse it as the taker bot) |
 
-## 4. Your first job: 3–4 Dec, the risk spike
+## 4. Code that exists
 
-The PRD's biggest risk is whether **our Anchor program can own a DLMM position through a PDA and add or remove liquidity by CPI**. Settle it first.
+- `packages/core`: CoinGecko client (cache, retry, keyless fallback), `pools.ts`, `candles.ts`.
+  - **Old DLMM work, kept as history only:** `bins.ts`, `policy.ts`, `binsim.ts`, `backtest/*`.
+  - Reuse: the client, `hourlyCloses`, `realisedVol`.
+- `scripts`:
+  - `fetch-cg.ts` (pool data)
+  - `backtest*.ts` (DLMM history)
+  - `put-sim.ts`, `put-vs-limit.ts` (illustrative)
+  - `spike-*.ts`
+- `docs`: `SPIKE-2026-12-02.md`, `BACKTEST-v1.md`, `BACKTEST-v2.md`, `PUT-VS-LIMIT.md`.
 
-1. Scaffold the pnpm monorepo per PRD §10: `programs/reverie_vault`, `packages/core`, `keeper`, `app`, `scripts`, `tests`. Use Anchor and toolchain versions that build on this machine (check `anchor --version`, `solana --version`, `rustc --version`).
-2. Create new devnet keypairs in `keys/` (deployer, keeper, demo-user, replay-bot). Fund them from the faucets. If the faucet limit blocks you, ask the user before moving devnet SOL from the author's other devnet wallets.
-3. `scripts/`: create a mock long-tail token mint (label it mock, e.g. `mBONK`), then create a **DLMM pool** on devnet: mock token / Circle devnet USDC, bin step 80. Seed two-sided liquidity from the deployer. Do a test swap.
-4. **Spike program:** a minimal instruction where the vault PDA:
-   - (a) initialises a position it owns
-   - (b) adds one-sided USDC liquidity below the active bin by CPI
-   - (c) removes it by CPI
+## 5. Next jobs (PRD §14)
 
-   Generate CPI types from the published DLMM IDL. Prove it with real devnet transactions.
-5. In parallel, a Lend CPI spike: vault PDA deposits USDC to Lend and withdraws it.
-6. **Kill switch, end of 4 Dec:** if DLMM CPI with a PDA owner doesn't work, use the fallback in PRD §11: the program keeps custody of shares, USDC and Lend, and releases a capped amount to a keeper-operated position, clearly labelled. Tell the user before switching.
-7. Also by 4 Dec: `packages/core` CoinGecko client (server-side key, retry with backoff, disk cache under `data/cache/` with fetch timestamps), plus `pnpm fetch:cg` pulling hourly and minute OHLCV and trades for BONK-USDC, JUP-USDC, MET-USDC, PUMP-USDC and one thin or dead pool. Look up each pool's address through CoinGecko first.
+1. **3 Dec:** in the program, read a Pyth `PriceUpdateV2` account. Check:
+   - owner = receiver
+   - feed id
+   - verification level Full
+   - age
+   - confidence
 
-Then follow the PRD §15 timeline: policy + bin-crossing fee model + backtester (5–6 Dec), full vault + keeper + replay bot (7–9), app (10–11), freeze (12), docs (13), video (14), submit (15).
-
-## 5. Key design points (details in the PRD)
-
-- **Deploy rule:** `z = ln(P/hi)/(σ·√H)`. Deploy when z < 1.0, park when z > 1.5. A 25% resting tranche always stays in range. σ = 7-day realised vol from CoinGecko hourly pool candles; the live trigger uses the on-chain active bin price.
-- **Fee model:** each one-way crossing of a bin we hold pays about `fee × our liquidity in that bin`. Count crossings from CoinGecko price paths. Lower bound: close-to-close at the base fee. Upper bound: high/low path with an assumed variable fee. Report a band.
-- **Same policy code** runs the keeper and the backtester.
-- **Backtest compares four strategies:** Reverie policy, set-and-forget DLMM, plain limit order, Lend only. It reports fills, average entry, fees (band), Lend interest, end value, max drawdown, missed-fill rate, keeper actions and costs.
-- **Vault:** deposits only while the vault holds no token and no range is deployed (NAV is exact from USDC + Lend). Withdrawals are queued to the next roll and paid in kind, pro rata. No oracle.
-- **On-chain keeper limits:** whitelisted pool only; range entirely below the active bin, inside the zone, max bins; cap on the deployed share; guardian pause. Permissionless late roll if the keeper stalls.
-- **Devnet demo:** a replay bot swaps on our devnet pool to follow the real mainnet BONK-USDC price path from CoinGecko minute candles, scaled down. Labelled "simulated order flow replaying real CoinGecko price history".
+   Prove it on the JUP devnet feed. If the `pyth-solana-receiver-sdk` crate doesn't build with Anchor 1.2.1, parse the account by hand after the owner check. Kill switch at end of 4 Dec: a trusted keeper-posted price account, labelled.
+2. **3–4 Dec:** `packages/core/src/pricing/`:
+   - realised vol (7/30-day), Parkinson, vol cone
+   - Black-Scholes put/call, Greeks, N(−d2)
+   - unit tests on hand-computed cases
+   - CoinGecko coin-level fetch for JUP, SOL, PUMP
+   - screener
+3. **5–8 Dec:** program per PRD §8; LiteSVM tests.
+4. **9 Dec:** keeper + taker bot, devnet epochs end to end.
+5. **10–11 Dec:** app. **12:** freeze. **13:** docs. **14:** video. **15:** submit.
 
 ## 6. Done means
 
-- A judge can clone, `pnpm install`, and run the backtest and app keyless from cached data, or live with their own key.
-- Devnet end to end: deposit → park → deploy → fill → reverse/hold → roll → in-kind withdraw, with explorer links.
-- The README has an honest "what's new / provenance" section (written from 2 Dec, the author's earlier project as reference only, gyro.fi as reference), plus the role of CoinGecko, the use of Solana, and limits.
+- A judge can clone, `pnpm install`, and see the pricing engine and app keyless from cached data, or live with their own key.
+- Devnet epochs end to end: deposit → open series → buy → settle (Pyth) → claim → withdraw, with explorer links.
+- The README has an honest provenance section, the CoinGecko role, the trust assumptions (keeper sets the ask; bot buyers on devnet) and limits.
 - A 3-minute video. Program and core tests pass.
-
-## 7. Open items to raise with the user when relevant
-
-- Before writing a Rust CPI by hand, check whether Meteora publishes an official Rust "commons" crate for classic DLMM (the docs mention `commons::dlmm`).
-- If the backtest shows the policy loses to "Lend only" on BONK, say so and propose JUP-USDC or different thresholds. Don't tune until it looks good without disclosing the tuning.
