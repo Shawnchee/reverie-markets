@@ -6,3 +6,4 @@ export * from "./candles.ts";
 export * from "./binsim.ts";
 export * from "./backtest/params.ts";
 export * from "./backtest/engine.ts";
+export * from "./backtest/season.ts";
