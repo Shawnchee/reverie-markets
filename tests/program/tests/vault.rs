@@ -1,26 +1,18 @@
 //! Program tests on LiteSVM with the real Jupiter Lend programs (devnet snapshot).
 //! Run: pnpm build:program && pnpm fixtures (once) && pnpm test:program
 //!
-//! Prices are micro-USD per contract (lot_exp 0: one JUP). Spot is $0.40 from a Pyth account
-//! built in the test (price 40_000_000, exponent −8).
+//! Prices are micro-USD per contract (lot_exp 0: one JUP). The keeper posts spot $0.40.
 mod common;
 use common::*;
 use reverie_vault::{math::{Product, DEAD_SHARES}, BuyerPosition, Series};
 use solana_signer::Signer;
 
-const SPOT: i64 = 40_000_000; // $0.40 at exponent −8
 const SPOT_MICRO: u64 = 400_000;
-
-fn fresh_pyth(env: &mut Env) {
-    let now = env.now;
-    env.set_pyth(SPOT, 20_000, -8, now - 5, true, FEED);
-}
 
 /// Alice deposits `amount`, the keeper opens a series, Bob buys `qty`. Returns (alice, bob).
 fn epoch(env: &mut Env, amount: u64, k1: u64, k2: u64, ask: u64, max_qty: u64, qty: u64) -> (solana_keypair::Keypair, solana_keypair::Keypair) {
     let alice = env.user(amount);
     env.deposit(&alice, amount).expect("deposit");
-    fresh_pyth(env);
     let expiry = env.expiry_in(3600);
     env.open_series(k1, k2, expiry, ask, max_qty).expect("open_series");
     let bob = env.user(1_000 * USDC);
@@ -106,7 +98,6 @@ fn put_spread_loss_is_capped_at_the_width() {
     assert_err({
         let a = env.user(1_000 * USDC);
         env.deposit(&a, 1_000 * USDC).unwrap();
-        fresh_pyth(&mut env);
         let e = env.expiry_in(3600);
         env.open_series(360_000, 320_000, e, 4_588, 6_250)
     }, "OverCapacity");
@@ -146,7 +137,6 @@ fn second_epoch_runs_after_the_first() {
     let (_alice, bob) = epoch(&mut env, 1_000 * USDC, 360_000, 0, 5_239, 2_000, 1_000);
     env.settle(300_000).expect("settle 0");
     // Epoch 1 opens while epoch 0's escrow is still unclaimed.
-    fresh_pyth(&mut env);
     let e = env.expiry_in(3600);
     env.open_series(360_000, 0, e, 5_000, 1_000).expect("open epoch 1");
     env.buy(&bob, 10).expect("buy epoch 1");
@@ -162,8 +152,6 @@ fn open_series_guards() {
     let alice = env.user(1_000 * USDC);
     env.deposit(&alice, 1_000 * USDC).unwrap();
     let e = env.expiry_in(3600);
-    let now = env.now;
-    fresh_pyth(&mut env);
     // 5% OTM rule at $0.40: put strike must be ≤ $0.38.
     assert_err(env.open_series(380_001, 0, e, 5_000, 100), "StrikeTooClose");
     // Floor 1% of collateral: ask ≥ 3,600 for K = 0.36.
@@ -175,18 +163,12 @@ fn open_series_guards() {
     assert_err(env.open_series(360_000, 0, e + 1, 5_000, 100), "BadExpiry");
     assert_err(env.open_series(360_000, 0, env.expiry_in(9 * 86_400), 5_000, 100), "BadExpiry");
     let stranger = env.user(0);
-    assert_err(env.open_series_as(&stranger, 360_000, 0, e, 5_000, 100), "Unauthorized");
-    // Pyth checks.
-    env.set_pyth(SPOT, 20_000, -8, now - 120, true, FEED);
-    assert_err(env.open_series(360_000, 0, e, 5_000, 100), "PriceTooOld");
-    env.set_pyth(SPOT, 20_000, -8, now - 5, true, [9u8; 32]);
-    assert_err(env.open_series(360_000, 0, e, 5_000, 100), "MismatchedFeedId");
-    env.set_pyth(SPOT, 20_000, -8, now - 5, false, FEED);
-    assert_err(env.open_series(360_000, 0, e, 5_000, 100), "InsufficientVerificationLevel");
-    env.set_pyth(SPOT, 900_000, -8, now - 5, true, FEED); // conf 2.25% > 2% cap
-    assert_err(env.open_series(360_000, 0, e, 5_000, 100), "ConfidenceTooWide");
+    assert_err(env.open_series_as(&stranger, SPOT_MICRO, 360_000, 0, e, 5_000, 100), "Unauthorized");
+    // Spot is the keeper's argument: zero is rejected, and strikes are checked against it.
+    let k = env.keeper.insecure_clone();
+    assert_err(env.open_series_as(&k, 0, 360_000, 0, e, 5_000, 100), "BadSpot");
+    assert_err(env.open_series_as(&k, 370_000, 360_000, 0, e, 5_000, 100), "StrikeTooClose");
     // And the valid one.
-    fresh_pyth(&mut env);
     env.open_series(360_000, 0, e, 5_000, 2_777).expect("valid open");
     // A second open in the same epoch fails: the series account already exists.
     assert_err(env.open_series(360_000, 0, e, 5_000, 1), "already in use");
@@ -197,7 +179,6 @@ fn buy_settle_and_state_guards() {
     let mut env = Env::new(VaultCfg::default());
     let alice = env.user(1_000 * USDC);
     env.deposit(&alice, 1_000 * USDC).unwrap();
-    fresh_pyth(&mut env);
     let e = env.expiry_in(3600);
     env.open_series(360_000, 0, e, 5_000, 1_000).unwrap();
     let bob = env.user(1_000 * USDC);
@@ -228,7 +209,6 @@ fn sale_window_closes_before_expiry() {
     let mut env = Env::new(VaultCfg { sale_window: 600, ..Default::default() });
     let alice = env.user(1_000 * USDC);
     env.deposit(&alice, 1_000 * USDC).unwrap();
-    fresh_pyth(&mut env);
     let e = env.expiry_in(3 * 3600);
     env.open_series(360_000, 0, e, 5_000, 1_000).unwrap();
     let bob = env.user(1_000 * USDC);
@@ -246,7 +226,6 @@ fn pause_blocks_new_risk_but_not_exits() {
     env.deposit(&alice, 500 * USDC).unwrap();
     env.set_paused(true).unwrap();
     assert_err(env.deposit(&alice, 100 * USDC), "Paused");
-    fresh_pyth(&mut env);
     let e = env.expiry_in(3600);
     assert_err(env.open_series(360_000, 0, e, 5_000, 100), "Paused");
     let back = withdraw_all(&mut env, &alice);

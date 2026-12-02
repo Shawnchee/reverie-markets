@@ -1,12 +1,11 @@
 //! LiteSVM harness: our program plus the real Jupiter Lend and Liquidity programs and the devnet
 //! USDC market accounts (snapshot by `pnpm fixtures`). Test USDC is written straight into token
-//! accounts; Pyth price accounts are built with the SDK's own struct.
+//! accounts; The keeper posts spot as an argument (CoinGecko on devnet).
 #![allow(dead_code)]
 use anchor_lang::solana_program::instruction::Instruction;
-use anchor_lang::{prelude::*, AccountDeserialize, AccountSerialize, InstructionData, ToAccountMetas};
+use anchor_lang::{prelude::*, AccountDeserialize, InstructionData, ToAccountMetas};
 use base64::Engine;
 use litesvm::LiteSVM;
-use pyth_solana_receiver_sdk::price_update::{PriceFeedMessage, PriceUpdateV2, VerificationLevel};
 use reverie_vault::{accounts as ra, instruction as ri, math::Product, InitParams, Vault};
 use solana_account::Account;
 use solana_compute_budget_interface::ComputeBudgetInstruction;
@@ -50,7 +49,6 @@ pub struct Env {
     pub f_mint: Pubkey,
     pub lend: ra::LendMarket,
     pub claim_account: Pubkey,
-    pub pyth: Pubkey,
     pub vault: Pubkey,
     pub vault_usdc: Pubkey,
     pub vault_f: Pubkey,
@@ -117,15 +115,15 @@ impl Env {
         let (escrow, _) = Pubkey::find_program_address(&[reverie_vault::ESCROW_SEED, vault.as_ref()], &reverie_vault::ID);
         let mut env = Env {
             svm, curator, keeper, usdc, f_mint, lend, claim_account: keys["claim_account"].0,
-            pyth: Pubkey::new_unique(), vault, vault_usdc: ata(&vault, &usdc), vault_f: ata(&vault, &f_mint), escrow, now,
+            vault, vault_usdc: ata(&vault, &usdc), vault_f: ata(&vault, &f_mint), escrow, now,
         };
         env.set_time(now);
         let mut cg = [0u8; 32];
         cg[..23].copy_from_slice(b"jupiter-exchange-solana");
         let p = InitParams {
             keeper: env.keeper.pubkey(), pyth_feed_id: FEED, coingecko_id: cg, product: cfg.product, nonce: 0,
-            lot_exp: cfg.lot_exp, min_otm_bps: cfg.min_otm_bps, ask_floor_bps: cfg.ask_floor_bps, max_conf_bps: 200,
-            spread_cap_bps: cfg.spread_cap_bps, max_price_age: 60, sale_window: cfg.sale_window, max_epoch: 8 * 86_400,
+            lot_exp: cfg.lot_exp, min_otm_bps: cfg.min_otm_bps, ask_floor_bps: cfg.ask_floor_bps,
+            spread_cap_bps: cfg.spread_cap_bps, sale_window: cfg.sale_window, max_epoch: 8 * 86_400,
         };
         let accs = ra::InitVault {
             curator: env.curator.pubkey(), vault, usdc_mint: usdc, f_token_mint: f_mint, lending: env.lend.lending,
@@ -195,22 +193,6 @@ impl Env {
         T::try_deserialize(&mut a.data.as_slice()).unwrap()
     }
 
-    /// Writes a Pyth PriceUpdateV2 at `self.pyth`, owned by the receiver.
-    pub fn set_pyth(&mut self, price: i64, conf: u64, expo: i32, publish_time: i64, full: bool, feed: [u8; 32]) {
-        let u = PriceUpdateV2 {
-            write_authority: Pubkey::new_unique(),
-            verification_level: if full { VerificationLevel::Full } else { VerificationLevel::Partial { num_signatures: 5 } },
-            price_message: PriceFeedMessage {
-                feed_id: feed, price, conf, exponent: expo, publish_time, prev_publish_time: publish_time - 1, ema_price: price, ema_conf: conf,
-            },
-            posted_slot: 1,
-        };
-        let mut data = Vec::new();
-        u.try_serialize(&mut data).unwrap();
-        data.resize(PriceUpdateV2::LEN, 0);
-        self.svm.set_account(self.pyth, Account { lamports: 10_000_000, data, owner: pyth_solana_receiver_sdk::ID, executable: false, rent_epoch: 0 }).unwrap();
-    }
-
     pub fn shares_pda(&self, user: &Pubkey) -> Pubkey {
         Pubkey::find_program_address(&[reverie_vault::SHARES_SEED, self.vault.as_ref(), user.as_ref()], &reverie_vault::ID).0
     }
@@ -250,18 +232,19 @@ impl Env {
             .map(|a| reverie_vault::UserShares::try_deserialize(&mut a.data.as_slice()).unwrap().shares).unwrap_or(0)
     }
 
-    pub fn open_series_as(&mut self, signer: &Keypair, k1: u64, k2: u64, expiry: i64, ask: u64, max_qty: u64) -> std::result::Result<Vec<String>, String> {
+    pub fn open_series_as(&mut self, signer: &Keypair, spot: u64, k1: u64, k2: u64, expiry: i64, ask: u64, max_qty: u64) -> std::result::Result<Vec<String>, String> {
         let epoch = self.vault_state().epoch;
         let a = ra::OpenSeries {
-            keeper: signer.pubkey(), vault: self.vault, series: self.series_pda(epoch), price_update: self.pyth,
+            keeper: signer.pubkey(), vault: self.vault, series: self.series_pda(epoch),
             lending: self.lend.lending, system_program: anchor_lang::system_program::ID,
         };
-        self.send(a.to_account_metas(None), ri::OpenSeries { k1, k2, expiry, ask, max_qty }.data(), &[signer])
+        self.send(a.to_account_metas(None), ri::OpenSeries { spot, k1, k2, expiry, ask, max_qty }.data(), &[signer])
     }
 
+    /// Opens at the default test spot ($0.40).
     pub fn open_series(&mut self, k1: u64, k2: u64, expiry: i64, ask: u64, max_qty: u64) -> std::result::Result<Vec<String>, String> {
         let k = self.keeper.insecure_clone();
-        self.open_series_as(&k, k1, k2, expiry, ask, max_qty)
+        self.open_series_as(&k, 400_000, k1, k2, expiry, ask, max_qty)
     }
 
     pub fn buy(&mut self, buyer: &Keypair, qty: u64) -> std::result::Result<Vec<String>, String> {

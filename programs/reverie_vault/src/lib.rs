@@ -2,10 +2,11 @@
 //! collateral and premium earning in Jupiter Lend Earn. See PRD §5 and §8.
 //!
 //! Trust assumptions (stated in the README and the app):
-//! - The keeper picks strikes and the ask. The program only bounds them (strike distance from the
-//!   Pyth spot, an ask floor, capacity).
+//! - The keeper posts the CoinGecko spot at open and picks strikes and the ask. The program only
+//!   bounds them (strike distance from that spot, an ask floor, capacity).
 //! - Settlement uses the CoinGecko hourly price at expiry, posted by the keeper (devnet decision,
-//!   3 Dec). The program stores the coin id and hour so anyone can re-check it, and rejects a price
+//!   3 Dec). Pyth is the later-phase oracle: `check_price` keeps the proven Pyth read.
+//!   The program stores the coin id and hour so anyone can re-check it, and rejects a price
 //!   more than 10× from spot at open (a unit-error guard, not a price check).
 //! - Liveness of settlement depends on the curator, who can rotate the keeper.
 use anchor_lang::prelude::*;
@@ -42,8 +43,8 @@ pub mod reverie_vault {
     pub fn init_vault(ctx: Context<InitVault>, p: InitParams) -> Result<()> {
         require!(p.lot_exp <= 12, VaultError::BadParams);
         require!(p.min_otm_bps < 10_000 && p.ask_floor_bps < 10_000, VaultError::BadParams);
-        require!(p.spread_cap_bps <= 10_000 && p.max_conf_bps > 0, VaultError::BadParams);
-        require!(p.max_price_age > 0 && p.sale_window > 0 && p.max_epoch > 0, VaultError::BadParams);
+        require!(p.spread_cap_bps <= 10_000, VaultError::BadParams);
+        require!(p.sale_window > 0 && p.max_epoch > 0, VaultError::BadParams);
         // The pinned Lend market must be the one for this USDC mint and fToken mint.
         let l = ctx.accounts.lending.try_borrow_data()?;
         require!(l.len() >= LENDING_TOKEN_PRICE_OFFSET + 8, VaultError::LendMismatch);
@@ -65,9 +66,7 @@ pub mod reverie_vault {
         v.lot_exp = p.lot_exp;
         v.min_otm_bps = p.min_otm_bps;
         v.ask_floor_bps = p.ask_floor_bps;
-        v.max_conf_bps = p.max_conf_bps;
         v.spread_cap_bps = p.spread_cap_bps;
-        v.max_price_age = p.max_price_age;
         v.sale_window = p.sale_window;
         v.max_epoch = p.max_epoch;
         v.live = false;
@@ -158,8 +157,9 @@ pub mod reverie_vault {
     }
 
     /// Keeper opens this epoch's series. Strikes and the ask are the keeper's; the program checks
-    /// them against the Pyth spot, the ask floor and the vault's capacity.
-    pub fn open_series(mut ctx: Context<OpenSeries>, k1: u64, k2: u64, expiry: i64, ask: u64, max_qty: u64) -> Result<()> {
+    /// them against the keeper-posted CoinGecko spot (micro-USD per contract), the ask floor and
+    /// the vault's capacity.
+    pub fn open_series(mut ctx: Context<OpenSeries>, spot: u64, k1: u64, k2: u64, expiry: i64, ask: u64, max_qty: u64) -> Result<()> {
         let a = &mut ctx.accounts;
         let v = &a.vault;
         require!(!v.paused, VaultError::Paused);
@@ -168,8 +168,7 @@ pub mod reverie_vault {
         require!(expiry % 3600 == 0, VaultError::BadExpiry);
         require!(expiry > clock.unix_timestamp && expiry <= clock.unix_timestamp + v.max_epoch as i64, VaultError::BadExpiry);
 
-        let s = pyth::read_spot(&a.price_update, &clock, &v.pyth_feed_id, v.max_price_age as u64, v.max_conf_bps)?;
-        let spot = pyth::to_micro_usd(s.price as u64, s.exponent + v.lot_exp as i32, pyth::Round::Down)?;
+        require!(spot > 0, VaultError::BadSpot);
         let collateral = math::collateral_per_contract(v.product, k1, k2)?;
         math::check_strike_distance(v.product, spot, k1, v.min_otm_bps)?;
         math::check_ask(ask, collateral, v.ask_floor_bps)?;
@@ -486,8 +485,9 @@ pub struct Vault {
     pub f_token_mint: Pubkey,
     /// Jupiter Lend `lending` account for USDC (pinned at init).
     pub lending: Pubkey,
+    /// Asset id (its Pyth feed id), used in the vault seeds; the oracle for a later phase.
     pub pyth_feed_id: [u8; 32],
-    /// CoinGecko coin id, ASCII, zero-padded (the settlement price source).
+    /// CoinGecko coin id, ASCII, zero-padded (the spot and settlement price source).
     pub coingecko_id: [u8; 32],
     pub product: Product,
     pub nonce: u64,
@@ -495,9 +495,7 @@ pub struct Vault {
     pub lot_exp: u8,
     pub min_otm_bps: u16,
     pub ask_floor_bps: u16,
-    pub max_conf_bps: u16,
     pub spread_cap_bps: u16,
-    pub max_price_age: u32,
     /// Seconds after open during which `buy` is allowed (the ask is fixed, so it must not stay
     /// open while spot moves).
     pub sale_window: u32,
@@ -531,7 +529,7 @@ pub struct Series {
     pub product: Product,
     pub k1: u64,
     pub k2: u64,
-    /// Pyth spot at open, micro-USD per contract.
+    /// CoinGecko spot posted at open, micro-USD per contract.
     pub spot_at_open: u64,
     pub opened_at: i64,
     pub sale_end: i64,
@@ -565,9 +563,7 @@ pub struct InitParams {
     pub lot_exp: u8,
     pub min_otm_bps: u16,
     pub ask_floor_bps: u16,
-    pub max_conf_bps: u16,
     pub spread_cap_bps: u16,
-    pub max_price_age: u32,
     pub sale_window: u32,
     pub max_epoch: u32,
 }
@@ -731,8 +727,6 @@ pub struct OpenSeries<'info> {
         seeds = [SERIES_SEED, vault.key().as_ref(), &vault.epoch.to_le_bytes()], bump
     )]
     pub series: Box<Account<'info, Series>>,
-    /// Owner (Pyth receiver) and discriminator are checked by `Account`.
-    pub price_update: Box<Account<'info, PriceUpdateV2>>,
     /// CHECK: pinned in the vault; read for the exchange price.
     #[account(address = vault.lending)]
     pub lending: UncheckedAccount<'info>,
@@ -877,4 +871,6 @@ pub enum VaultError {
     BadShares,
     #[msg("Vault has shares but no assets")]
     VaultEmpty,
+    #[msg("Spot price must be positive")]
+    BadSpot,
 }
