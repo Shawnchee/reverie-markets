@@ -1,0 +1,28 @@
+[package]
+name = "reverie_vault"
+version = "0.1.0"
+description = "Reverie Markets: USDC vault that parks in Jupiter Lend and buys dips through a one-sided Meteora DLMM range"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "reverie_vault"
+
+[features]
+default = []
+cpi = ["no-entrypoint"]
+no-entrypoint = []
+no-idl = []
+no-log-ix-name = []
+idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build"]
+anchor-debug = []
+custom-heap = []
+custom-panic = []
+
+[dependencies]
+anchor-lang = "=1.2.1"
+anchor-spl = { version = "=1.2.1", default-features = false, features = ["solana-v3", "token", "token_2022", "associated_token"] }
+bytemuck = { version = "1", features = ["derive", "min_const_generics"] }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }
