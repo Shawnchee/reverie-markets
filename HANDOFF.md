@@ -9,7 +9,7 @@ Options vaults for long-tail Solana tokens that have no options market.
 - A depositor puts USDC in a vault that sells one weekly European option series: a cash-secured put, a put credit spread or a call credit spread. A covered call on SOL is a stretch.
 - All collateral and premium sit in **Jupiter Lend Earn** the whole time.
 - The **pricing engine** runs Black-Scholes on **CoinGecko** realised vol and posts the ask. The program enforces a floor.
-- **Pyth** settles in USDC.
+- Settles in USDC at the **CoinGecko price at expiry**, posted by the keeper (devnet decision, 3 Dec; trusted, labelled; a verifiable oracle later). **Pyth** checks spot when a series opens.
 - **Pivoted on 2 Dec from a DLMM dip-buying vault** (PRD §16). Meteora DLMM is no longer in the product.
 
 Hackathon: "Long Tail: a Coingecko API Hackathon on Solana" (Superteam Earn), Trading & Financial Markets track. Judges look at:
@@ -79,6 +79,7 @@ Track lens: **"are the numbers right, and is the risk handled?"**
 - **Data caveats:** CoinGecko gives no trust score on tickers (null), so depth is not trust-filtered; honeypot flag is "unknown" for all (shown as a warning, never a pass); depth is one snapshot.
 - **Fixed:** `packages/core` `pnpm test` skipped root-level test files; now runs all 63.
 - **Pyth feed ids** for BONK, MET, TSLAx added from Hermes (BONK and MET do have feeds).
+- **Decision (user, 3 Dec): settlement uses the CoinGecko hourly price at expiry, posted by the keeper.** Devnet only; a trusted price, labelled; the coin id and hour are stored so anyone can re-check it. Pyth stays for the spot check in `open_series`. Pyth or Switchboard settlement is a later phase. PRD §1, §5, §6, §8, §9, §13, §15, §17 updated.
 
 ## 5. Next jobs (PRD §14)
 

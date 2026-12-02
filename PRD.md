@@ -8,7 +8,7 @@ Status: draft v2, 2 Dec 2026. It replaces v1, the DLMM dip-buying vault; see §1
 
 ## 1. One-line summary
 
-Reverie is option-selling infrastructure for tokens that have no options market. A depositor puts USDC in a vault that sells one weekly option series. The series is a cash-secured put, a put credit spread or a call credit spread. The collateral earns interest in Jupiter Lend the whole time. The premium is set by a pricing engine that runs Black-Scholes on CoinGecko realised volatility. The program enforces a minimum premium, Pyth settles the series in USDC, and every number shown says whether it is a model, devnet or simulated.
+Reverie is option-selling infrastructure for tokens that have no options market. A depositor puts USDC in a vault that sells one weekly option series. The series is a cash-secured put, a put credit spread or a call credit spread. The collateral earns interest in Jupiter Lend the whole time. The premium is set by a pricing engine that runs Black-Scholes on CoinGecko realised volatility. The program enforces a minimum premium, the series settles in USDC at the CoinGecko price at expiry (posted by the keeper; devnet decision, 3 Dec), and every number shown says whether it is a model, devnet or simulated.
 
 ## 2. The problem
 
@@ -51,7 +51,7 @@ Example of a put credit spread: ETH at $2,600, sell the $2,500 put and buy the $
    - the ask is at least the on-chain floor (bps of max loss)
    - quantity ≤ collateral ÷ max loss per unit (× 25% for spreads)
 3. **Buy (anyone).** The buyer pays premium × quantity in USDC. The program deposits it into Lend and records a `BuyerPosition`.
-4. **Settle (permissionless, after expiry).** Anyone posts a Pyth price update with `publish_time` in [expiry, expiry + 60 s]. The program computes payout per unit and reserves it. Hermes serves updates by timestamp, so a late settle still uses the price at expiry.
+4. **Settle (keeper, after expiry).** Expiry is on the hour. The keeper fetches the CoinGecko hourly price for that hour (`/coins/{id}/market_chart/range`) and posts it in micro-USD. The program stores it with the CoinGecko coin id and the hour, computes payout per unit and reserves it. Anyone can re-fetch the same CoinGecko hourly price later and check what the keeper posted. **Devnet decision (3 Dec):** this is a trusted settlement price, labelled as such; a verifiable oracle settles in a later phase (§17).
 5. **Claim (buyer).** The payout is withdrawn from Lend to the buyer.
 6. **Next epoch.** The window reopens. Premium and Lend interest stay in the vault and raise NAV per share.
 
@@ -77,7 +77,7 @@ CoinGecko has no implied vol, no Greeks and no options data. We compute them fro
 - **Why the floor is ≥ 1.0× the model price:** in our illustrative history (`docs/PUT-VS-LIMIT.md`), a weekly put beat a plain limit order (0% while waiting) on all four tokens at 1.0× the model price (+2.7% to +25.3% a year), and lost on all four at 0.75×. The model price is roughly the break-even.
 
 **Rules**
-- CoinGecko never settles money. Pyth settles; CoinGecko prices, screens and cross-checks.
+- CoinGecko prices, screens, sizes and **settles** (keeper-posted, auditable against CoinGecko history). Pyth gives the on-chain spot check when a series opens.
 - The key is server-side only (`COINGECKO_API_KEY`, header `x-cg-pro-api-key`). It is never committed, logged or sent to the browser.
 - Every screen with CoinGecko data shows **"Data by CoinGecko API"**.
 - Judges without a key get timestamped cached responses in `data/cache/` (labelled as cached) and `pnpm fetch:cg` to refresh them.
@@ -118,14 +118,15 @@ CoinGecko has no implied vol, no Greeks and no options data. We compute them fro
 | Admin | `init_vault`, `set_params` (curator), `set_paused` (guardian), `rotate_keeper` |
 | User | `deposit`, `withdraw` (only while Open) |
 | Keeper | `open_series` (checks in §5 step 2) |
-| Anyone | `buy`, `settle`, `claim` |
+| Keeper | `settle` (posts the CoinGecko price at expiry) |
+| Anyone | `buy`, `claim` |
 
 **Settlement per unit:**
 - put: max(K − S, 0)
 - put spread: min(max(K1 − S, 0), K1 − K2)
 - call spread: min(max(S − K1, 0), K2 − K1)
 
-Prices use one fixed-point path (Pyth exponent → USDC 6 decimals), and rounding always goes against the actor.
+Prices use one fixed-point path into micro-USD (USDC 6 decimals): Pyth exponent at open, the keeper's CoinGecko price at settle. Rounding always goes against the actor.
 
 **Safety**
 - If the keeper misses `open_series`, the vault simply stays Open, so funds are never stuck.
@@ -138,13 +139,13 @@ Prices use one fixed-point path (Pyth exponent → USDC 6 decimals), and roundin
 - Devnet only, Circle devnet USDC (`4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`).
 - A JUP put vault and a JUP call-spread vault, with short epochs.
 - The **taker bot** buys each series at the posted ask, so premium flows on devnet. All of it is our own devnet USDC moving between our own wallets, labelled "simulated buyer (our bot)". **No yield number in the app comes from devnet premiums.**
-- Settlement uses the real Pyth devnet JUP feed.
+- Settlement uses the CoinGecko JUP price at expiry, posted by the keeper and labelled "settled on CoinGecko price, posted by keeper". Strikes use the real Pyth devnet JUP feed at open.
 
 ## 10. Architecture
 
 ```
 reverie-markets/
-  programs/reverie_vault/   Anchor: vaults, shares, epochs, series, Pyth settle, Lend CPI
+  programs/reverie_vault/   Anchor: vaults, shares, epochs, series, Pyth spot check, CoinGecko settle, Lend CPI
   packages/core/            TS: CoinGecko client + cache, pricing engine (vol, Black-Scholes, Greeks), screener
   keeper/                   Node: opens series each epoch, posts asks, settles; logs every decision to JSON
   app/                      Next.js + Tailwind + shadcn: vault pages, pricing page, screener
@@ -178,7 +179,7 @@ reverie-markets/
 
 **Must**
 - Pricing engine with unit tests on hand-computed Black-Scholes cases; screener data for JUP, SOL, PUMP plus one rejected token.
-- Program: vaults, shares, Lend CPI, `open_series`, `buy`, `settle` (Pyth), `claim`, pause, keeper limits; LiteSVM tests including full-loss and rounding cases.
+- Program: vaults, shares, Lend CPI, `open_series` (Pyth spot check), `buy`, `settle` (CoinGecko price, keeper-posted), `claim`, pause, keeper limits; LiteSVM tests including full-loss and rounding cases.
 - Products: cash-secured put, put credit spread, call credit spread.
 - Keeper + taker bot running devnet epochs end to end, with explorer links.
 - App: vault page, pricing page, screener.
@@ -211,7 +212,8 @@ reverie-markets/
 
 | Risk | Effect | Plan |
 |---|---|---|
-| Pyth read fails in our program | No settlement | Trusted-oracle fallback (§14), labelled |
+| Pyth read fails in our program | No spot check at open | Trusted-oracle fallback (§14), labelled |
+| Keeper posts a wrong settlement price | Buyers or depositors paid wrongly | Devnet only; the CoinGecko coin id and hour are stored, so anyone can re-fetch and check; stated in the README as a trust assumption; a verifiable oracle in a later phase |
 | Model under-prices tail risk | Depositors underpaid | σ = max(RV7, RV30); floor ≥ 1.0× model; jump frequency shown; history in `/evidence` |
 | No real buyers | Premium is ours on devnet | Labelled simulated; buyer demand listed under limits |
 | Keeper posts a bad ask | Depositors underpaid | On-chain floor and strike-distance checks; the trust assumption is stated |
@@ -225,7 +227,7 @@ v1 was a USDC vault that parked in Jupiter Lend and placed a one-sided Meteora D
 
 ## 17. Later (not this hackathon)
 
-Real buyers through RFQ with market makers; iron condors; multiple expiries; covered calls on more tokens once Lend lists them; curator timelocks; mainnet after an audit.
+Verifiable settlement (Pyth at expiry, or a CoinGecko price signed by an oracle network such as Switchboard); real buyers through RFQ with market makers; iron condors; multiple expiries; covered calls on more tokens once Lend lists them; curator timelocks; mainnet after an audit.
 
 ## 18. References and provenance
 
