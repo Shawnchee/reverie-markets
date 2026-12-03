@@ -5,6 +5,8 @@
 mod common;
 use common::*;
 use reverie_vault::{math::{Product, DEAD_SHARES}, BuyerPosition, Series};
+use anchor_lang::prelude::Pubkey;
+use solana_keypair::Keypair;
 use solana_signer::Signer;
 
 const SPOT_MICRO: u64 = 400_000;
@@ -230,10 +232,88 @@ fn pause_blocks_new_risk_but_not_exits() {
     assert_err(env.open_series(360_000, 0, e, 5_000, 100), "Paused");
     let back = withdraw_all(&mut env, &alice);
     assert!(back > 499 * USDC);
+    // Neither a stranger nor the vault's own creator can pause or unpause: admin only.
     let stranger = env.user(0);
-    let a = reverie_vault::accounts::CuratorOnly { curator: stranger.pubkey(), vault: env.vault };
+    assert_err(env.set_paused_as(&stranger, false), "Unauthorized");
+    let creator = env.creator.insecure_clone();
+    assert_err(env.set_paused_as(&creator, false), "Unauthorized");
+}
+
+#[test]
+fn anyone_can_create_a_vault_but_only_the_protocol_keeper_runs_it() {
+    let mut env = Env::new(VaultCfg::default());
+    // A stranger creates a second vault on another token: no permission needed.
+    let stranger = env.user(0);
+    let other: Pubkey = Pubkey::new_from_array([9u8; 32]);
+    env.init_vault_as(&stranger, params(&VaultCfg::default(), other, 0)).unwrap();
+    let v: reverie_vault::Vault = env.account(&vault_pda(&other, Product::Put, 0));
+    assert_eq!(v.creator, stranger.pubkey());
+    assert_eq!(v.underlying_mint, other);
+    // Same token, product and nonce again is taken; a new nonce is fine.
+    assert_err(env.init_vault_as(&stranger, params(&VaultCfg::default(), other, 0)), "already in use");
+    env.init_vault_as(&stranger, params(&VaultCfg::default(), other, 1)).unwrap();
+
+    // The creator of the default vault cannot open or settle it: only the protocol keeper.
+    let alice = env.user(1_000 * USDC);
+    env.deposit(&alice, 500 * USDC).unwrap();
+    let e = env.expiry_in(3600);
+    let creator = env.creator.insecure_clone();
+    assert_err(env.open_series_as(&creator, SPOT_MICRO, 360_000, 0, e, 5_000, 100), "Unauthorized");
+    env.open_series(360_000, 0, e, 5_000, 100).unwrap();
+    env.set_time(e);
+    assert_err(env.settle_as(&creator, SPOT_MICRO), "Unauthorized");
+    env.settle(SPOT_MICRO).unwrap();
+}
+
+#[test]
+fn vault_params_must_respect_protocol_bounds() {
+    let mut env = Env::new(VaultCfg::default());
+    let c = env.user(0);
+    let mint = Pubkey::new_from_array([11u8; 32]);
+    let bad = [
+        VaultCfg { min_otm_bps: 99, ..Default::default() },        // strike too close to spot
+        VaultCfg { ask_floor_bps: 4, ..Default::default() },       // ask floor too low
+        VaultCfg { sale_window: 299, ..Default::default() },       // sale too short
+        VaultCfg { sale_window: 3_601, ..Default::default() },     // stale-ask guard
+        VaultCfg { spread_cap_bps: 10_001, ..Default::default() },
+        VaultCfg { lot_exp: 13, ..Default::default() },
+    ];
+    for cfg in &bad {
+        assert_err(env.init_vault_as(&c, params(cfg, mint, 0)), "BadParams");
+    }
+    let mut p = params(&VaultCfg::default(), mint, 0);
+    p.max_epoch = 8 * 86_400 + 1;
+    assert_err(env.init_vault_as(&c, p), "BadParams");
+    let mut p = params(&VaultCfg::default(), mint, 0);
+    p.coingecko_id = [0u8; 32];
+    assert_err(env.init_vault_as(&c, p), "BadParams");
+    // At the bounds it is accepted.
+    let edge = VaultCfg { min_otm_bps: 100, ask_floor_bps: 5, sale_window: 3_600, ..Default::default() };
+    env.init_vault_as(&c, params(&edge, mint, 0)).unwrap();
+}
+
+#[test]
+fn keeper_and_config_are_admin_controlled() {
+    let mut env = Env::new(VaultCfg::default());
     use anchor_lang::{InstructionData, ToAccountMetas};
-    assert_err(env.send(a.to_account_metas(None), reverie_vault::instruction::SetPaused { paused: false }.data(), &[&stranger]), "Unauthorized");
+    // Config is one-time.
+    let a = reverie_vault::accounts::InitConfig { admin: env.creator.pubkey(), config: env.config, usdc_mint: env.usdc, system_program: anchor_lang::system_program::ID };
+    let creator = env.creator.insecure_clone();
+    assert_err(env.send(a.to_account_metas(None), reverie_vault::instruction::InitConfig { keeper: creator.pubkey() }.data(), &[&creator]), "already in use");
+    // Only the admin replaces the keeper; the new keeper then runs vaults and the old one cannot.
+    let set = |env: &mut Env, signer: &Keypair, k: Pubkey| {
+        let a = reverie_vault::accounts::AdminOnly { admin: signer.pubkey(), config: env.config };
+        env.send(a.to_account_metas(None), reverie_vault::instruction::SetKeeper { keeper: k }.data(), &[signer])
+    };
+    assert_err(set(&mut env, &creator, creator.pubkey()), "Unauthorized");
+    let new_keeper = env.user(0);
+    let admin = env.admin.insecure_clone();
+    set(&mut env, &admin, new_keeper.pubkey()).unwrap();
+    let alice = env.user(1_000 * USDC);
+    env.deposit(&alice, 500 * USDC).unwrap();
+    let e = env.expiry_in(3600);
+    assert_err(env.open_series(360_000, 0, e, 5_000, 100), "Unauthorized");
+    env.open_series_as(&new_keeper, SPOT_MICRO, 360_000, 0, e, 5_000, 100).unwrap();
 }
 
 #[test]

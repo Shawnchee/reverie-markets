@@ -1,29 +1,33 @@
 //! Reverie vault: one weekly European option series per epoch, cash-settled in USDC, with all
 //! collateral and premium earning in Jupiter Lend Earn. See PRD §5 and §8.
 //!
+//! Permissionless: anyone can create a vault for any token (identified by its mint) by picking
+//! the product and parameters within program-enforced bounds. The creator has no powers after
+//! creation. Only the protocol admin can pause a vault; withdrawals, settle and claims stay open
+//! while paused.
+//!
 //! Trust assumptions (stated in the README and the app):
-//! - The keeper posts the CoinGecko spot at open and picks strikes and the ask. The program only
-//!   bounds them (strike distance from that spot, an ask floor, capacity).
-//! - Settlement uses the CoinGecko hourly price at expiry, posted by the keeper (devnet decision,
-//!   3 Dec). Pyth is the later-phase oracle: `check_price` keeps the proven Pyth read.
+//! - One protocol keeper (in `Config`, never the vault creator) runs every vault. It posts the
+//!   CoinGecko spot at open and picks strikes and the ask; the program only bounds them (strike
+//!   distance from that spot, an ask floor, capacity).
+//! - Settlement uses the CoinGecko hourly price at expiry, posted by the keeper (devnet decision).
 //!   The program stores the coin id and hour so anyone can re-check it, and rejects a price
 //!   more than 10× from spot at open (a unit-error guard, not a price check).
-//! - Liveness of settlement depends on the curator, who can rotate the keeper.
+//! - Liveness of settlement depends on the protocol admin, who can replace the keeper.
 use anchor_lang::prelude::*;
 use anchor_spl::{
     associated_token::AssociatedToken,
     token::{self, Mint, Token, TokenAccount, Transfer},
 };
-use pyth_solana_receiver_sdk::price_update::PriceUpdateV2;
 
 pub mod math;
-pub mod pyth;
 use math::Product;
 
 declare_id!("4qM52KdJ7AamDSfwAcYsjJqF6fguizDFJvxENdxGAUU4");
 
 declare_program!(lending);
 
+pub const CONFIG_SEED: &[u8] = b"config";
 pub const VAULT_SEED: &[u8] = b"vault";
 pub const SHARES_SEED: &[u8] = b"shares";
 pub const SERIES_SEED: &[u8] = b"series";
@@ -31,6 +35,13 @@ pub const POSITION_SEED: &[u8] = b"pos";
 pub const ESCROW_SEED: &[u8] = b"escrow";
 /// First deposit must be at least this (1 USDC), on top of the dead shares.
 pub const MIN_FIRST_DEPOSIT: u64 = 1_000_000;
+/// Parameter bounds every vault creator must respect.
+pub const MIN_OTM_BPS: u16 = 100;
+pub const MIN_ASK_FLOOR_BPS: u16 = 5;
+pub const MIN_SALE_WINDOW: u32 = 300;
+/// The ask is fixed at open, so the sale must close before spot can drift far (stale-ask guard).
+pub const MAX_SALE_WINDOW: u32 = 3_600;
+pub const MAX_EPOCH: u32 = 8 * 86_400;
 /// Byte offsets in Jupiter Lend's `Lending` account (8-byte discriminator first).
 const LENDING_MINT_OFFSET: usize = 8;
 const LENDING_F_MINT_OFFSET: usize = 8 + 32;
@@ -40,11 +51,30 @@ const LENDING_TOKEN_PRICE_OFFSET: usize = 8 + 32 + 32 + 2 + 1 + 32 + 8;
 pub mod reverie_vault {
     use super::*;
 
+    /// One-time: the signer becomes the protocol admin and names the protocol keeper.
+    pub fn init_config(ctx: Context<InitConfig>, keeper: Pubkey) -> Result<()> {
+        let c = &mut ctx.accounts.config;
+        c.admin = ctx.accounts.admin.key();
+        c.keeper = keeper;
+        c.usdc_mint = ctx.accounts.usdc_mint.key();
+        c.bump = ctx.bumps.config;
+        Ok(())
+    }
+
+    /// Admin replaces the protocol keeper (also the settlement liveness fallback).
+    pub fn set_keeper(ctx: Context<AdminOnly>, keeper: Pubkey) -> Result<()> {
+        ctx.accounts.config.keeper = keeper;
+        Ok(())
+    }
+
+    /// Permissionless: anyone creates a vault for any token. The signer is recorded as creator.
     pub fn init_vault(ctx: Context<InitVault>, p: InitParams) -> Result<()> {
         require!(p.lot_exp <= 12, VaultError::BadParams);
-        require!(p.min_otm_bps < 10_000 && p.ask_floor_bps < 10_000, VaultError::BadParams);
+        require!(p.min_otm_bps >= MIN_OTM_BPS && p.min_otm_bps < 10_000, VaultError::BadParams);
+        require!(p.ask_floor_bps >= MIN_ASK_FLOOR_BPS && p.ask_floor_bps < 10_000, VaultError::BadParams);
         require!(p.spread_cap_bps <= 10_000, VaultError::BadParams);
-        require!(p.sale_window > 0 && p.max_epoch > 0, VaultError::BadParams);
+        require!(p.sale_window >= MIN_SALE_WINDOW && p.sale_window <= MAX_SALE_WINDOW && p.max_epoch > 0 && p.max_epoch <= MAX_EPOCH, VaultError::BadParams);
+        require!(p.coingecko_id[0] != 0, VaultError::BadParams);
         // The pinned Lend market must be the one for this USDC mint and fToken mint.
         let l = ctx.accounts.lending.try_borrow_data()?;
         require!(l.len() >= LENDING_TOKEN_PRICE_OFFSET + 8, VaultError::LendMismatch);
@@ -54,12 +84,11 @@ pub mod reverie_vault {
         drop(l);
 
         let v = &mut ctx.accounts.vault;
-        v.curator = ctx.accounts.curator.key();
-        v.keeper = p.keeper;
+        v.creator = ctx.accounts.creator.key();
         v.usdc_mint = ctx.accounts.usdc_mint.key();
         v.f_token_mint = ctx.accounts.f_token_mint.key();
         v.lending = ctx.accounts.lending.key();
-        v.pyth_feed_id = p.pyth_feed_id;
+        v.underlying_mint = p.underlying_mint;
         v.coingecko_id = p.coingecko_id;
         v.product = p.product;
         v.nonce = p.nonce;
@@ -80,13 +109,9 @@ pub mod reverie_vault {
         Ok(())
     }
 
-    pub fn set_paused(ctx: Context<CuratorOnly>, paused: bool) -> Result<()> {
+    /// Admin pauses or unpauses one vault (blocks open, deposit and buy only).
+    pub fn set_paused(ctx: Context<AdminVault>, paused: bool) -> Result<()> {
         ctx.accounts.vault.paused = paused;
-        Ok(())
-    }
-
-    pub fn rotate_keeper(ctx: Context<CuratorOnly>, keeper: Pubkey) -> Result<()> {
-        ctx.accounts.vault.keeper = keeper;
         Ok(())
     }
 
@@ -288,18 +313,6 @@ pub mod reverie_vault {
         emit!(Claimed { vault: a.vault.key(), epoch: a.series.epoch, buyer: a.buyer.key(), amount });
         Ok(())
     }
-
-    /// Read and check a Pyth price; logs it and changes nothing (devnet proof, 3 Dec).
-    pub fn check_price(ctx: Context<CheckPrice>, feed_id: [u8; 32], max_age_secs: u64, max_conf_bps: u16) -> Result<()> {
-        let clock = Clock::get()?;
-        let s = pyth::read_spot(&ctx.accounts.price_update, &clock, &feed_id, max_age_secs, max_conf_bps)?;
-        let micro_usd = pyth::to_micro_usd(s.price as u64, s.exponent, pyth::Round::Down)?;
-        msg!(
-            "pyth ok: price={} conf={} expo={} publish_time={} age={}s micro_usd={}",
-            s.price, s.conf, s.exponent, s.publish_time, clock.unix_timestamp - s.publish_time, micro_usd
-        );
-        Ok(())
-    }
 }
 
 // ---------------------------------------------------------------- helpers
@@ -320,7 +333,7 @@ macro_rules! vault_seeds {
         let nonce = $v.nonce.to_le_bytes();
         let product = [$v.product as u8];
         let bump = [$v.bump];
-        let $seeds: &[&[u8]] = &[VAULT_SEED, $v.pyth_feed_id.as_ref(), &product, &nonce, &bump];
+        let $seeds: &[&[u8]] = &[VAULT_SEED, $v.underlying_mint.as_ref(), &product, &nonce, &bump];
     };
 }
 
@@ -478,15 +491,26 @@ fn lend_redeem<'info>(
 
 #[account]
 #[derive(InitSpace)]
-pub struct Vault {
-    pub curator: Pubkey,
+pub struct Config {
+    pub admin: Pubkey,
+    /// The only USDC mint vaults may use (pins the Lend market).
+    pub usdc_mint: Pubkey,
+    /// The protocol keeper: the only signer that may open and settle series, for every vault.
     pub keeper: Pubkey,
+    pub bump: u8,
+}
+
+#[account]
+#[derive(InitSpace)]
+pub struct Vault {
+    /// Who created the vault (display only; no powers).
+    pub creator: Pubkey,
     pub usdc_mint: Pubkey,
     pub f_token_mint: Pubkey,
     /// Jupiter Lend `lending` account for USDC (pinned at init).
     pub lending: Pubkey,
-    /// Asset id (its Pyth feed id), used in the vault seeds; the oracle for a later phase.
-    pub pyth_feed_id: [u8; 32],
+    /// The underlying token's mint (an identifier only: the vault never holds it). In the seeds.
+    pub underlying_mint: Pubkey,
     /// CoinGecko coin id, ASCII, zero-padded (the spot and settlement price source).
     pub coingecko_id: [u8; 32],
     pub product: Product,
@@ -555,8 +579,8 @@ pub struct BuyerPosition {
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone)]
 pub struct InitParams {
-    pub keeper: Pubkey,
-    pub pyth_feed_id: [u8; 32],
+    /// The underlying token's mint. An identifier only, so a mainnet mint is fine on devnet.
+    pub underlying_mint: Pubkey,
     pub coingecko_id: [u8; 32],
     pub product: Product,
     pub nonce: u64,
@@ -628,22 +652,25 @@ impl LendMarket<'_> {
 #[instruction(p: InitParams)]
 pub struct InitVault<'info> {
     #[account(mut)]
-    pub curator: Signer<'info>,
+    pub creator: Signer<'info>,
     #[account(
-        init, payer = curator, space = 8 + Vault::INIT_SPACE,
-        seeds = [VAULT_SEED, p.pyth_feed_id.as_ref(), &[p.product as u8], &p.nonce.to_le_bytes()], bump
+        init, payer = creator, space = 8 + Vault::INIT_SPACE,
+        seeds = [VAULT_SEED, p.underlying_mint.as_ref(), &[p.product as u8], &p.nonce.to_le_bytes()], bump
     )]
     pub vault: Box<Account<'info, Vault>>,
+    #[account(seeds = [CONFIG_SEED], bump = config.bump)]
+    pub config: Box<Account<'info, Config>>,
+    #[account(address = config.usdc_mint @ VaultError::LendMismatch)]
     pub usdc_mint: Box<Account<'info, Mint>>,
     pub f_token_mint: Box<Account<'info, Mint>>,
     /// CHECK: owner, discriminator and mints checked in the handler.
     #[account(owner = lending::ID)]
     pub lending: UncheckedAccount<'info>,
-    #[account(init, payer = curator, associated_token::mint = usdc_mint, associated_token::authority = vault)]
+    #[account(init, payer = creator, associated_token::mint = usdc_mint, associated_token::authority = vault)]
     pub vault_usdc: Box<Account<'info, TokenAccount>>,
-    #[account(init, payer = curator, associated_token::mint = f_token_mint, associated_token::authority = vault)]
+    #[account(init, payer = creator, associated_token::mint = f_token_mint, associated_token::authority = vault)]
     pub vault_f: Box<Account<'info, TokenAccount>>,
-    #[account(init, payer = curator, seeds = [ESCROW_SEED, vault.key().as_ref()], bump, token::mint = usdc_mint, token::authority = vault)]
+    #[account(init, payer = creator, seeds = [ESCROW_SEED, vault.key().as_ref()], bump, token::mint = usdc_mint, token::authority = vault)]
     pub escrow: Box<Account<'info, TokenAccount>>,
     pub token_program: Program<'info, Token>,
     pub associated_token_program: Program<'info, AssociatedToken>,
@@ -651,9 +678,28 @@ pub struct InitVault<'info> {
 }
 
 #[derive(Accounts)]
-pub struct CuratorOnly<'info> {
-    pub curator: Signer<'info>,
-    #[account(mut, has_one = curator @ VaultError::Unauthorized)]
+pub struct InitConfig<'info> {
+    #[account(mut)]
+    pub admin: Signer<'info>,
+    #[account(init, payer = admin, space = 8 + Config::INIT_SPACE, seeds = [CONFIG_SEED], bump)]
+    pub config: Account<'info, Config>,
+    pub usdc_mint: Account<'info, Mint>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct AdminOnly<'info> {
+    pub admin: Signer<'info>,
+    #[account(mut, seeds = [CONFIG_SEED], bump = config.bump, has_one = admin @ VaultError::Unauthorized)]
+    pub config: Account<'info, Config>,
+}
+
+#[derive(Accounts)]
+pub struct AdminVault<'info> {
+    pub admin: Signer<'info>,
+    #[account(seeds = [CONFIG_SEED], bump = config.bump, has_one = admin @ VaultError::Unauthorized)]
+    pub config: Account<'info, Config>,
+    #[account(mut)]
     pub vault: Account<'info, Vault>,
 }
 
@@ -720,7 +766,9 @@ pub struct Withdraw<'info> {
 pub struct OpenSeries<'info> {
     #[account(mut)]
     pub keeper: Signer<'info>,
-    #[account(mut, has_one = keeper @ VaultError::Unauthorized)]
+    #[account(seeds = [CONFIG_SEED], bump = config.bump, has_one = keeper @ VaultError::Unauthorized)]
+    pub config: Box<Account<'info, Config>>,
+    #[account(mut)]
     pub vault: Box<Account<'info, Vault>>,
     #[account(
         init, payer = keeper, space = 8 + Series::INIT_SPACE,
@@ -766,7 +814,9 @@ pub struct Buy<'info> {
 #[derive(Accounts)]
 pub struct Settle<'info> {
     pub keeper: Signer<'info>,
-    #[account(mut, has_one = keeper @ VaultError::Unauthorized)]
+    #[account(seeds = [CONFIG_SEED], bump = config.bump, has_one = keeper @ VaultError::Unauthorized)]
+    pub config: Box<Account<'info, Config>>,
+    #[account(mut)]
     pub vault: Box<Account<'info, Vault>>,
     #[account(mut, seeds = [SERIES_SEED, vault.key().as_ref(), &vault.epoch.to_le_bytes()], bump = series.bump)]
     pub series: Box<Account<'info, Series>>,
@@ -809,24 +859,10 @@ pub struct Claim<'info> {
     pub token_program: Program<'info, Token>,
 }
 
-#[derive(Accounts)]
-pub struct CheckPrice<'info> {
-    /// Owner (Pyth receiver) and discriminator are checked by `Account`.
-    pub price_update: Account<'info, PriceUpdateV2>,
-}
-
 #[error_code]
 pub enum VaultError {
-    #[msg("Only the vault's curator or keeper may do this")]
+    #[msg("Only the protocol admin or the protocol keeper may do this")]
     Unauthorized,
-    #[msg("Pyth price is zero or negative")]
-    NonPositivePrice,
-    #[msg("Pyth confidence interval is wider than the allowed bps of price")]
-    ConfidenceTooWide,
-    #[msg("Pyth exponent is outside the supported range")]
-    UnsupportedExponent,
-    #[msg("Price conversion overflowed")]
-    PriceOverflow,
     #[msg("Arithmetic overflow")]
     MathOverflow,
     #[msg("Bad vault parameters")]

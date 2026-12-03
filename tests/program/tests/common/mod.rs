@@ -16,7 +16,8 @@ use std::{fs, path::PathBuf};
 
 pub const TOKEN_PROGRAM: Pubkey = anchor_spl::token::ID;
 pub const ATA_PROGRAM: Pubkey = anchor_spl::associated_token::ID;
-pub const FEED: [u8; 32] = [7u8; 32];
+/// The underlying token's mint: an identifier only (the vault never holds it).
+pub const UNDERLYING: Pubkey = Pubkey::new_from_array([7u8; 32]);
 pub const USDC: u64 = 1_000_000;
 
 fn root() -> PathBuf {
@@ -43,8 +44,11 @@ pub fn ata(owner: &Pubkey, mint: &Pubkey) -> Pubkey {
 
 pub struct Env {
     pub svm: LiteSVM,
-    pub curator: Keypair,
+    /// Protocol admin (Config) and protocol keeper; the creator is whoever made the vault.
+    pub admin: Keypair,
     pub keeper: Keypair,
+    pub creator: Keypair,
+    pub config: Pubkey,
     pub usdc: Pubkey,
     pub f_mint: Pubkey,
     pub lend: ra::LendMarket,
@@ -92,10 +96,13 @@ impl Env {
         let last = u64::from_le_bytes(lending_data[8 + 32 + 32 + 2 + 1 + 32 + 16..][..8].try_into().unwrap()) as i64;
         let now = (last / 3600 + 1) * 3600 + 60;
 
-        let curator = Keypair::new();
+        let admin = Keypair::new();
         let keeper = Keypair::new();
-        svm.airdrop(&curator.pubkey(), 100_000_000_000).unwrap();
-        svm.airdrop(&keeper.pubkey(), 100_000_000_000).unwrap();
+        let creator = Keypair::new();
+        for k in [&admin, &keeper, &creator] {
+            svm.airdrop(&k.pubkey(), 100_000_000_000).unwrap();
+        }
+        let (config, _) = Pubkey::find_program_address(&[reverie_vault::CONFIG_SEED], &reverie_vault::ID);
         let usdc = keys["usdc_mint"].0;
         let f_mint = keys["f_token_mint"].0;
         let lend = ra::LendMarket {
@@ -110,29 +117,31 @@ impl Env {
             rewards_rate_model: keys["rewards_rate_model"].0,
             lending_program: reverie_vault::lending::ID,
         };
-        let (vault, _) = Pubkey::find_program_address(
-            &[reverie_vault::VAULT_SEED, &FEED, &[cfg.product as u8], &0u64.to_le_bytes()], &reverie_vault::ID);
+        let vault = vault_pda(&UNDERLYING, cfg.product, 0);
         let (escrow, _) = Pubkey::find_program_address(&[reverie_vault::ESCROW_SEED, vault.as_ref()], &reverie_vault::ID);
         let mut env = Env {
-            svm, curator, keeper, usdc, f_mint, lend, claim_account: keys["claim_account"].0,
+            svm, admin, keeper, creator, config, usdc, f_mint, lend, claim_account: keys["claim_account"].0,
             vault, vault_usdc: ata(&vault, &usdc), vault_f: ata(&vault, &f_mint), escrow, now,
         };
         env.set_time(now);
-        let mut cg = [0u8; 32];
-        cg[..23].copy_from_slice(b"jupiter-exchange-solana");
-        let p = InitParams {
-            keeper: env.keeper.pubkey(), pyth_feed_id: FEED, coingecko_id: cg, product: cfg.product, nonce: 0,
-            lot_exp: cfg.lot_exp, min_otm_bps: cfg.min_otm_bps, ask_floor_bps: cfg.ask_floor_bps,
-            spread_cap_bps: cfg.spread_cap_bps, sale_window: cfg.sale_window, max_epoch: 8 * 86_400,
-        };
+        let a = ra::InitConfig { admin: env.admin.pubkey(), config, usdc_mint: usdc, system_program: anchor_lang::system_program::ID };
+        let (admin, keeper_key) = (env.admin.insecure_clone(), env.keeper.pubkey());
+        env.send(a.to_account_metas(None), ri::InitConfig { keeper: keeper_key }.data(), &[&admin]).expect("init_config");
+        let creator = env.creator.insecure_clone();
+        env.init_vault_as(&creator, params(&cfg, UNDERLYING, 0)).expect("init_vault");
+        env
+    }
+
+    /// Permissionless vault creation by any signer.
+    pub fn init_vault_as(&mut self, creator: &Keypair, p: InitParams) -> std::result::Result<Vec<String>, String> {
+        let vault = vault_pda(&p.underlying_mint, p.product, p.nonce);
+        let (escrow, _) = Pubkey::find_program_address(&[reverie_vault::ESCROW_SEED, vault.as_ref()], &reverie_vault::ID);
         let accs = ra::InitVault {
-            curator: env.curator.pubkey(), vault, usdc_mint: usdc, f_token_mint: f_mint, lending: env.lend.lending,
-            vault_usdc: env.vault_usdc, vault_f: env.vault_f, escrow,
+            creator: creator.pubkey(), vault, config: self.config, usdc_mint: self.usdc, f_token_mint: self.f_mint,
+            lending: self.lend.lending, vault_usdc: ata(&vault, &self.usdc), vault_f: ata(&vault, &self.f_mint), escrow,
             token_program: TOKEN_PROGRAM, associated_token_program: ATA_PROGRAM, system_program: anchor_lang::system_program::ID,
         };
-        let curator = env.curator.insecure_clone();
-        env.send(accs.to_account_metas(None), ri::InitVault { p }.data(), &[&curator]).expect("init_vault");
-        env
+        self.send(accs.to_account_metas(None), ri::InitVault { p }.data(), &[creator])
     }
 
     pub fn set_time(&mut self, t: i64) {
@@ -235,7 +244,7 @@ impl Env {
     pub fn open_series_as(&mut self, signer: &Keypair, spot: u64, k1: u64, k2: u64, expiry: i64, ask: u64, max_qty: u64) -> std::result::Result<Vec<String>, String> {
         let epoch = self.vault_state().epoch;
         let a = ra::OpenSeries {
-            keeper: signer.pubkey(), vault: self.vault, series: self.series_pda(epoch),
+            keeper: signer.pubkey(), config: self.config, vault: self.vault, series: self.series_pda(epoch),
             lending: self.lend.lending, system_program: anchor_lang::system_program::ID,
         };
         self.send(a.to_account_metas(None), ri::OpenSeries { spot, k1, k2, expiry, ask, max_qty }.data(), &[signer])
@@ -262,7 +271,7 @@ impl Env {
     pub fn settle_as(&mut self, signer: &Keypair, price: u64) -> std::result::Result<Vec<String>, String> {
         let epoch = self.vault_state().epoch;
         let a = ra::Settle {
-            keeper: signer.pubkey(), vault: self.vault, series: self.series_pda(epoch), vault_usdc: self.vault_usdc,
+            keeper: signer.pubkey(), config: self.config, vault: self.vault, series: self.series_pda(epoch), vault_usdc: self.vault_usdc,
             vault_f: self.vault_f, escrow: self.escrow, usdc_mint: self.usdc, f_token_mint: self.f_mint,
             claim_account: self.claim_account, lend: self.lend.clone(),
             token_program: TOKEN_PROGRAM, associated_token_program: ATA_PROGRAM, system_program: anchor_lang::system_program::ID,
@@ -285,14 +294,32 @@ impl Env {
     }
 
     pub fn set_paused(&mut self, paused: bool) -> std::result::Result<Vec<String>, String> {
-        let a = ra::CuratorOnly { curator: self.curator.pubkey(), vault: self.vault };
-        let c = self.curator.insecure_clone();
-        self.send(a.to_account_metas(None), ri::SetPaused { paused }.data(), &[&c])
+        let a = self.admin.insecure_clone();
+        self.set_paused_as(&a, paused)
+    }
+
+    pub fn set_paused_as(&mut self, signer: &Keypair, paused: bool) -> std::result::Result<Vec<String>, String> {
+        let a = ra::AdminVault { admin: signer.pubkey(), config: self.config, vault: self.vault };
+        self.send(a.to_account_metas(None), ri::SetPaused { paused }.data(), &[signer])
     }
 
     /// Next whole hour at least `secs` from now.
     pub fn expiry_in(&self, secs: i64) -> i64 {
         ((self.now + secs) / 3600 + 1) * 3600
+    }
+}
+
+pub fn vault_pda(underlying: &Pubkey, product: Product, nonce: u64) -> Pubkey {
+    Pubkey::find_program_address(&[reverie_vault::VAULT_SEED, underlying.as_ref(), &[product as u8], &nonce.to_le_bytes()], &reverie_vault::ID).0
+}
+
+pub fn params(cfg: &VaultCfg, underlying: Pubkey, nonce: u64) -> InitParams {
+    let mut cg = [0u8; 32];
+    cg[..23].copy_from_slice(b"jupiter-exchange-solana");
+    InitParams {
+        underlying_mint: underlying, coingecko_id: cg, product: cfg.product, nonce,
+        lot_exp: cfg.lot_exp, min_otm_bps: cfg.min_otm_bps, ask_floor_bps: cfg.ask_floor_bps,
+        spread_cap_bps: cfg.spread_cap_bps, sale_window: cfg.sale_window, max_epoch: 8 * 86_400,
     }
 }
 
