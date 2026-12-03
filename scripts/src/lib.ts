@@ -22,7 +22,7 @@ export const DEVNET_USDC = "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU";
 export const DLMM_PROGRAM = "LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo";
 
 export function connection(): Connection {
-  const url = process.env.SOLANA_RPC_URL || "https://api.devnet.solana.com";
+  const url = process.env.RPC_URL_OVERRIDE || process.env.SOLANA_RPC_URL || "https://api.devnet.solana.com";
   if (/mainnet/i.test(url)) throw new Error("Refusing to run against mainnet: devnet only");
   return new Connection(url, "confirmed");
 }
@@ -39,6 +39,7 @@ export function readState(): DevnetState {
 }
 
 export function writeState(s: DevnetState) {
+  if (process.env.RPC_URL_OVERRIDE) return; // local run: do not pollute data/devnet.json
   fs.mkdirSync(path.dirname(STATE_FILE), { recursive: true });
   fs.writeFileSync(STATE_FILE, JSON.stringify(s, null, 2) + "\n");
 }
@@ -49,7 +50,8 @@ export function recordTx(s: DevnetState, label: string, sig: string) {
   console.log(`  ${label}: ${explorer(sig)}`);
 }
 
-export const explorer = (sig: string) => `https://explorer.solana.com/tx/${sig}?cluster=devnet`;
+export const explorer = (sig: string) =>
+  process.env.RPC_URL_OVERRIDE ? `${sig} (localnet)` : `https://explorer.solana.com/tx/${sig}?cluster=devnet`;
 
 export async function send(conn: Connection, tx: Transaction, signers: Signer[], cu = 400_000) {
   const hasCu = tx.instructions.some((i) => i.programId.equals(ComputeBudgetProgram.programId));

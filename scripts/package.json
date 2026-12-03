@@ -10,17 +10,18 @@
     "spike:pyth": "tsx src/spike-pyth.ts",
     "fetch:pools": "tsx src/fetch-cg.ts",
     "screen": "tsx src/screen.ts",
-    "fixtures": "tsx src/dump-lend-fixtures.ts"
+    "fixtures": "tsx src/dump-lend-fixtures.ts",
+    "epoch": "tsx src/epoch.ts"
   },
   "dependencies": {
     "@anchor-lang/core": "1.2.1",
     "@jup-ag/lend": "^1.0.0",
     "@meteora-ag/dlmm": "^1.9.14",
+    "@reverie/core": "workspace:*",
     "@solana/spl-token": "^0.4.15",
     "@solana/web3.js": "^1.99.0",
     "bn.js": "^5.2.5",
-    "dotenv": "^18.0.10",
-    "@reverie/core": "workspace:*"
+    "dotenv": "^18.0.10"
   },
   "devDependencies": {
     "@types/bn.js": "^5.2.0",
