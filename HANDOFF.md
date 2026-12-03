@@ -89,6 +89,15 @@ Track lens: **"are the numbers right, and is the risk handled?"**
 - `idls/lending.json`: `redeem` also needs `liquidity_program` writable on devnet.
 - **Not done:** the rewrite is **not yet deployed** to devnet (devnet still runs the 3 Dec Pyth build). The old spike scripts (`spike-lend.ts`, `spike-dlmm.ts`, `spike-guard.ts`) call instructions that no longer exist; they are history. Deploy with the keeper work.
 
+## 4e. Devnet deploy blocked (3 Dec)
+
+- Devnet validators moved to **Agave 4.5.0-rc.1** on 3 Dec. Since then every program deployment fails in the loader: "Detected sbpf_version required by the executable which are not enabled" (the CLI shows only "invalid account data for instruction").
+- Tried: upgrades with v0, v1 and v2 builds; this morning's exact binary, which had deployed fine; 7 retries over 3 hours; a fresh deploy to a new program id. All failed. No feature gate changed, so it looks like a release-candidate problem. Already-deployed programs still run.
+- **Devnet still runs the old program**: `open_series` needs a Pyth account there, and the old demo vault (nonce 1) holds 20 test USDC that the new layout cannot read.
+- **Open now uses CoinGecko** (3 Dec decision): the keeper posts the CoinGecko spot to `open_series`. Pyth's Hermes service needs an API key since 26 Aug 2026; Pyth stays as `check_price` for a later phase.
+- **Proven on localnet**: `scripts/local-validator.sh` starts a validator with the real Lend programs and accounts cloned from devnet; `RPC_URL_OVERRIDE=http://127.0.0.1:8899 pnpm epoch <cmd>` runs against it. A full one-hour epoch ran there: deposit, open, buy, settle (expired worthless), claim, withdraw.
+- **Plan**: retry `solana program deploy` (v0 build) once a day. Build the keeper and app against the local validator meanwhile. Once a deploy lands, run `pnpm epoch` on devnet (nonce 2) for explorer links.
+
 ## 5. Next jobs (PRD §14)
 
 1. **3 Dec:** in the program, read a Pyth `PriceUpdateV2` account. Check:
