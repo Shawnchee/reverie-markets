@@ -89,14 +89,16 @@ Track lens: **"are the numbers right, and is the risk handled?"**
 - `idls/lending.json`: `redeem` also needs `liquidity_program` writable on devnet.
 - **Not done:** the rewrite is **not yet deployed** to devnet (devnet still runs the 3 Dec Pyth build). The old spike scripts (`spike-lend.ts`, `spike-dlmm.ts`, `spike-guard.ts`) call instructions that no longer exist; they are history. Deploy with the keeper work.
 
-## 4e. Devnet deploy blocked (3 Dec)
+## 4e. Devnet now needs SBPFv3 (3 Dec)
 
-- Devnet validators moved to **Agave 4.5.0-rc.1** on 3 Dec. Since then every program deployment fails in the loader: "Detected sbpf_version required by the executable which are not enabled" (the CLI shows only "invalid account data for instruction").
-- Tried: upgrades with v0, v1 and v2 builds; this morning's exact binary, which had deployed fine; 7 retries over 3 hours; a fresh deploy to a new program id. All failed. No feature gate changed, so it looks like a release-candidate problem. Already-deployed programs still run.
-- **Devnet still runs the old program**: `open_series` needs a Pyth account there, and the old demo vault (nonce 1) holds 20 test USDC that the new layout cannot read.
-- **Open now uses CoinGecko** (3 Dec decision): the keeper posts the CoinGecko spot to `open_series`. Pyth's Hermes service needs an API key since 26 Aug 2026; Pyth stays as `check_price` for a later phase.
-- **Proven on localnet**: `scripts/local-validator.sh` starts a validator with the real Lend programs and accounts cloned from devnet; `RPC_URL_OVERRIDE=http://127.0.0.1:8899 pnpm epoch <cmd>` runs against it. A full one-hour epoch ran there: deposit, open, buy, settle (expired worthless), claim, withdraw.
-- **Plan**: retry `solana program deploy` (v0 build) once a day. Build the keeper and app against the local validator meanwhile. Once a deploy lands, run `pnpm epoch` on devnet (nonce 2) for explorer links.
+- **Cause:** feature gate SIMD-0500, `disable_sbpf_v0_v1_v2_deployment` (`B8JJXCy5amZyWG9r7EnUYLwzXSXTxG7GZ1qZ1qggo83g`), activated on devnet at slot 528768000 (epoch 1224). Since then devnet rejects v0, v1 and v2 deployments. The loader error is "Detected sbpf_version required by the executable which are not enabled"; the CLI shows only "invalid account data for instruction". Already-deployed programs still run.
+- **Why it was hard to spot:** solana-cli 3.1.10 doesn't know this gate, and lists SBPFv3 under an older id that shows as inactive. In fact SBPFv3 has been active on devnet since slot 461808000 (`5cC3foj77CWun58pC51ebHFUWavHWKarWyR5UUik7dnC`). Read feature accounts straight from chain rather than trusting `feature status`.
+- **Also active since 2 Dec:** `loader_v3_set_program_data_to_elf_length`. Upgrades shrink program data to the ELF size, and `program extend` fails.
+- **How to deploy:** run `pnpm deploy:program`. It builds with `cargo build-sbf --tools-version v1.54 --arch v3` and deploys with the Agave 4.4.2 CLI from `~/.cache/reverie/agave-4.4.2/bin` (override with `AGAVE_BIN`). solana-cli 3.1.x rejects v3 ELFs. `pnpm build:program` (v0) still produces the IDL and the binary the LiteSVM tests load; the 14 tests also pass against the v3 binary.
+- **Deployed:** 3 Dec, slot 528974708, tx `5RJJTH2G…`. This is the CoinGecko-at-open rewrite.
+- **Old demo vault (nonce 1):** made with the old layout, its 20 test USDC is unreadable. The demo vault is nonce 2.
+- **Mainnet:** if SIMD-0500 reaches mainnet, the same v3 build path applies.
+- **Localnet fallback:** `scripts/local-validator.sh` plus `RPC_URL_OVERRIDE=http://127.0.0.1:8899 pnpm epoch <cmd>`. A full epoch was proven there.
 
 ## 5. Next jobs (PRD §14)
 
