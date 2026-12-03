@@ -8,7 +8,9 @@ Status: draft v2, 2 Dec 2026. It replaces v1, the DLMM dip-buying vault; see §1
 
 ## 1. One-line summary
 
-Reverie is option-selling infrastructure for tokens that have no options market. A depositor puts USDC in a vault that sells one weekly option series. The series is a cash-secured put, a put credit spread or a call credit spread. The collateral earns interest in Jupiter Lend the whole time. The premium is set by a pricing engine that runs Black-Scholes on CoinGecko realised volatility. The program enforces a minimum premium, the series settles in USDC at the CoinGecko price at expiry (posted by the keeper; devnet decision, 3 Dec), and every number shown says whether it is a model, devnet or simulated.
+**Any token can have an options market. Paste a mint, get an option-selling vault.**
+
+Reverie is **permissionless** option-selling infrastructure for tokens that have no options market (decision, 3 Dec). Anyone creates a vault for any token by its mint address, choosing the product (cash-secured put, put credit spread or call credit spread) and a risk preset. Depositors put USDC in; it earns interest in Jupiter Lend the whole time; each epoch the vault sells one option series on that token. One protocol keeper (never the creator) opens every vault's series at the CoinGecko spot, with the ask from Black-Scholes on CoinGecko realised volatility, and settles in USDC at the CoinGecko hourly price at expiry. CoinGecko is the only price source on devnet; there is no Pyth. The program enforces parameter bounds and a minimum premium, the keeper only runs tokens that pass an eligibility policy, and every number shown says whether it is a model, devnet or simulated. Pitch: an automated, premium-earning alternative to a limit order.
 
 ## 2. The problem
 
