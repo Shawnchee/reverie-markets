@@ -11,5 +11,9 @@
     "@types/node": "^26.6.11",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "@reverie/core": "workspace:*",
+    "@solana/web3.js": "^1.99.0"
   }
 }

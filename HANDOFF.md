@@ -103,7 +103,17 @@ Track lens: **"are the numbers right, and is the risk handled?"**
   - CoinGecko's 10:00 hourly point appeared about 32 minutes late. The keeper must retry settle for up to about 45 minutes.
 - **Old demo vault (nonce 1):** made with the old layout, its 20 test USDC is unreadable. The demo vault is nonce 2.
 - **Mainnet:** if SIMD-0500 reaches mainnet, the same v3 build path applies.
-- **Localnet fallback:** `scripts/local-validator.sh` plus `RPC_URL_OVERRIDE=http://127.0.0.1:8899 pnpm epoch <cmd>`. A full epoch was proven there.
+- **Localnet fallback:** `scripts/local-validator.sh` plus `RPC_URL_OVERRIDE=http://127.0.0.1:8899 pnpm vault <cmd>` / `pnpm keeper` (the localnet run was proven on the old `pnpm epoch` script).
+
+## 4f. Permissionless pivot (3 Dec, evening)
+
+- **Decision (user):** anyone creates a vault on any token by its mint. CoinGecko is the only price source (spot at open, vol, settlement); Pyth is removed. One protocol keeper, never the creator. Pitch: "Any token can have an options market. Paste a mint, get an option-selling vault." (README).
+- **Program (`54b1adc`, `c449a1a`):** `Config` PDA {admin, usdc_mint, keeper}; `init_config` only by the hard-coded `ADMIN` (deployer); `set_keeper` (admin). Vault seeds `["vault", underlying_mint, product, nonce]`; the mint is an identifier only. Creator has no powers; `set_paused` is admin-only. Bounds: OTM ≥ 1%, floor ≥ 5 bps, sale window 5–60 min, epoch ≤ 8 days, coin id non-empty. 17 LiteSVM tests.
+- **Off-chain policy (`packages/core/src/vaults.ts`):** eligibility (market cap ≥ $10M, 24h volume ≥ $1M, ≥ 30 days hourly), lot size (contract ≥ $0.10), presets `demo` (1% OTM) / `wide` (3%), strikes, capacity. The keeper refuses a vault whose coin id ≠ CoinGecko's mint lookup, whose lot size is off, or whose token fails eligibility; serves at most 10.
+- **Client:** `scripts/src/protocol.ts` (all vault actions), `pnpm vault <init-config|create <mint> [product] [preset] [nonce] [--as <key>]|list|status|deposit|withdraw>`, `pnpm keeper` (every vault). `pnpm epoch` is gone.
+- **Devnet (Fable reviewed the design):** program upgraded in place (old nonce-2 vault emptied first: 7 in, 6.992100 out). Config created. Vaults: MET put `ACmB9FK598G8p7HxemCp9YJoD7ngNTdEB2SLihEwJMbX` (created by the deployer), JUP put spread `Ar1Fgjbd2Rfx55DD92J6kKG6m8d9dqhGFbQYPufk8Jdw` (created by the bot wallet, to show a non-admin creator).
+- **Old-vault keeper run (before the pivot):** epoch 1 OTM (CoinGecko 16:00 $0.226202 vs K $0.223949), epoch 2 ITM (17:00 $0.223858 vs K $0.224904, bot claimed $0.01046). Settles landed 32 minutes after expiry both times.
+- **Next:** the app (create-vault flow: paste a mint → eligibility checks → preset → create; vault list; deposit; series history with explorer links).
 
 ## 5. Next jobs (PRD §14)
 
