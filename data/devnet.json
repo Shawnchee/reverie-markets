@@ -18,7 +18,15 @@
     "spike.lendWithdraw": "3hdJ6VpkEGXcQocJaWVCkKFUhnDKPrk6odF1A5BwnVxbyAvno1s6DXS5pgXqzbRoqniCUkvQ49ShngnU8AJ9aiZ1",
     "spike.lendSolDeposit": "2rDfKmK5WKawtyX5Pvv9XNYdF61RN9qxwyqWu89RnMRyXgDhxzAHU4stswhSrkyGrHYXaGj6KYwqPvNv6uU2wHqE",
     "spike.lendSolWithdraw": "LtLEFa836Ur4z93mLoiiYZnH4b84mvSr2TcXJxmXku6m2u92a79zsvdLFSUwDS6fDFkNRdC7jLj6JsiCyq1wYbG",
-    "spike.pythCheckJup": "5obPxm6VqxqnNY6jiQjFKvpn5DwjX9ywYPpLsLUMSrtRYwEM1HtxyhZvGYbyD7TFihJuiyczdb87bZt5HMRFABZJ"
+    "spike.pythCheckJup": "5obPxm6VqxqnNY6jiQjFKvpn5DwjX9ywYPpLsLUMSrtRYwEM1HtxyhZvGYbyD7TFihJuiyczdb87bZt5HMRFABZJ",
+    "epoch.init": "WekFPhW7pF8KLFV48U6nLMag3kW26uAKqpA91RrSyk8H8sen7ysBb5QkebwaGqB6o7vgCmLRhnUsFZ9nBkAfJ2G",
+    "epoch.deposit": "bMUgXSzpMTLxaRRCmEDDpCXfMtHTHXkE8bniGH4HReYApdJ1rFuWVVyhp8JdejLzRkTX8yoDRvkxyvm2uT39E5q",
+    "epoch.open": "hjZc5WNBdzaRgtmL9coCLVvsyuhJn5WdHdmZgcxTfTMNNYvb6hXdoSyHerZoGG6rT9v957C5MTXodjhtERCziNc",
+    "epoch.fundBot": "2cRjj1EepmzbRiq26aG9STGAuTwVmSdZup56CXDYZiJHoENS6gfw3jqD2CHfwGxq4Puhh3pDpyMWeyjWAC43t8Sj",
+    "epoch.buy": "3iFJQGgJkoTM9vQ3JiaLMqzoXVp5xgUc4TGYP1WoDmvABXvR2nF54W7YRPq7tSxDiZg9v63CPVTNLzWZPx8MSAeS",
+    "epoch.settle": "iATw4Xe3RSKBqzy1iJpQwUsRYsbSmknMdQRCZ3aoEz7hMN2eURvAUmcWrk2VNJeD5bvF374Hge6zkoT62MJAsQQ",
+    "epoch.claim": "UMujLvxnJTe8ecQ3tsX5BCzQuSMKnmnGahwavyXa69NsCMKAsjqYnKrdamPMenkNnNL7KcnsNzjrf8BMrMJFo7w",
+    "epoch.withdraw": "62C4RY6JFVVXjsxPkrYNccSHsStv3HuqKrCcJ7HiuEXiWK3XdH2WGURwJJ3uaYcrcw89EsGkKpuod1rGkEs8j66r"
   },
   "lbPair": "8ZHZ7fJQPdBKxS5tkjkTqDR91qs32zK1oDS6SCtMfrkQ",
   "binStep": 80,
@@ -44,5 +52,6 @@
       "fUsdc": "8"
     },
     "guardNote": "scripts/src/spike-guard.ts: add_bid simulated with [active-5, active] and [active-2, active+3] -> RangeNotBelowPrice, 2 Dec"
-  }
+  },
+  "demoVault": "A8tDvZuKZqm92ee74oCuzCmyXwg532D5XmDWw2hXQKAz"
 }

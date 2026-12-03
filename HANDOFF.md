@@ -96,6 +96,11 @@ Track lens: **"are the numbers right, and is the risk handled?"**
 - **Also active since 2 Dec:** `loader_v3_set_program_data_to_elf_length`. Upgrades shrink program data to the ELF size, and `program extend` fails.
 - **How to deploy:** run `pnpm deploy:program`. It builds with `cargo build-sbf --tools-version v1.54 --arch v3` and deploys with the Agave 4.4.2 CLI from `~/.cache/reverie/agave-4.4.2/bin` (override with `AGAVE_BIN`). solana-cli 3.1.x rejects v3 ELFs. `pnpm build:program` (v0) still produces the IDL and the binary the LiteSVM tests load; the 14 tests also pass against the v3 binary.
 - **Deployed:** 3 Dec, slot 528974708, tx `5RJJTH2G…`. This is the CoinGecko-at-open rewrite.
+- **Full epoch on devnet (3 Dec):** demo vault `A8tDvZuKZqm92ee74oCuzCmyXwg532D5XmDWw2hXQKAz` (JUP put, nonce 2), transaction ids in `data/devnet.json` under `epoch.*`.
+  - CoinGecko spot $0.220026; strike $0.217825; σ 105.3%; ask $0.000173 (the model price); the bot bought 10.
+  - Settled at CoinGecko 10:00 UTC $0.213310 (in the money): payout $0.004515 per contract.
+  - Depositor put in 10 USDC and withdrew 9.955572, a loss of $0.044. Bot ended with 3.04342 USDC.
+  - CoinGecko's 10:00 hourly point appeared about 32 minutes late. The keeper must retry settle for up to about 45 minutes.
 - **Old demo vault (nonce 1):** made with the old layout, its 20 test USDC is unreadable. The demo vault is nonce 2.
 - **Mainnet:** if SIMD-0500 reaches mainnet, the same v3 build path applies.
 - **Localnet fallback:** `scripts/local-validator.sh` plus `RPC_URL_OVERRIDE=http://127.0.0.1:8899 pnpm epoch <cmd>`. A full epoch was proven there.
