@@ -9,3 +9,4 @@ export * from "./backtest/engine.ts";
 export * from "./backtest/season.ts";
 export * from "./pricing/index.ts";
 export * from "./screener.ts";
+export * from "./vaults.ts";
