@@ -1,0 +1,48 @@
+@import "tailwindcss";
+
+/* Visual language after design.md (dream.trade, used as a style reference only). */
+@theme {
+  --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-instrument), Georgia, serif;
+  --color-canvas: #eeeeee;
+  --color-ink: #000000;
+  --color-night: #141414;
+  --color-cyan: #1bfff0;
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+:root {
+  --glass-shadow: inset 0 0 0 1px #ffffff0d, inset 0 2px 2px -2px #fff6, inset 0 -2px 2px -2px #fff3;
+}
+
+html {
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Entrance choreography, values from design.md. */
+@keyframes blur-in {
+  from { filter: blur(10px); }
+  to { filter: blur(0); }
+}
+@keyframes glow-in {
+  0% { opacity: 0; }
+  33% { opacity: 1; }
+  67% { opacity: 0.85; }
+  100% { opacity: 1; }
+}
+@keyframes breathe {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.8; }
+}
+
+.animate-blur-in { animation: blur-in 1500ms var(--ease-out-expo) 500ms both; transform-origin: bottom; }
+.animate-glow-in { animation: glow-in 1600ms var(--ease-out-expo) 700ms both; }
+.animate-breathe { animation: breathe 7000ms ease-in-out 2400ms infinite both; }
+
+.glow {
+  background: radial-gradient(circle, #719cd68c, #719cd638 35%, transparent 68%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-blur-in, .animate-glow-in, .animate-breathe { animation: none; }
+}
