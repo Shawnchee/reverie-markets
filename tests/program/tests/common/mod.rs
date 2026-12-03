@@ -3,7 +3,7 @@
 //! accounts; The keeper posts spot as an argument (CoinGecko on devnet).
 #![allow(dead_code)]
 use anchor_lang::solana_program::instruction::Instruction;
-use anchor_lang::{prelude::*, AccountDeserialize, InstructionData, ToAccountMetas};
+use anchor_lang::{prelude::*, AccountDeserialize, AccountSerialize, InstructionData, ToAccountMetas};
 use base64::Engine;
 use litesvm::LiteSVM;
 use reverie_vault::{accounts as ra, instruction as ri, math::Product, InitParams, Vault};
@@ -124,9 +124,14 @@ impl Env {
             vault, vault_usdc: ata(&vault, &usdc), vault_f: ata(&vault, &f_mint), escrow, now,
         };
         env.set_time(now);
-        let a = ra::InitConfig { admin: env.admin.pubkey(), config, usdc_mint: usdc, system_program: anchor_lang::system_program::ID };
-        let (admin, keeper_key) = (env.admin.insecure_clone(), env.keeper.pubkey());
-        env.send(a.to_account_metas(None), ri::InitConfig { keeper: keeper_key }.data(), &[&admin]).expect("init_config");
+        // `init_config` only accepts the hard-coded ADMIN key, whose secret the tests do not have,
+        // so write the Config account directly with a test admin.
+        let (_, bump) = Pubkey::find_program_address(&[reverie_vault::CONFIG_SEED], &reverie_vault::ID);
+        let cfg_acc = reverie_vault::Config { admin: env.admin.pubkey(), usdc_mint: usdc, keeper: env.keeper.pubkey(), bump };
+        let mut data = Vec::new();
+        cfg_acc.try_serialize(&mut data).unwrap();
+        let lamports = env.svm.minimum_balance_for_rent_exemption(data.len());
+        env.svm.set_account(config, Account { lamports, data, owner: reverie_vault::ID, executable: false, rent_epoch: 0 }).unwrap();
         let creator = env.creator.insecure_clone();
         env.init_vault_as(&creator, params(&cfg, UNDERLYING, 0)).expect("init_vault");
         env

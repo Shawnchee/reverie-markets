@@ -28,6 +28,8 @@ declare_id!("4qM52KdJ7AamDSfwAcYsjJqF6fguizDFJvxENdxGAUU4");
 declare_program!(lending);
 
 pub const CONFIG_SEED: &[u8] = b"config";
+/// The only key that may create the protocol `Config` (stops a front-run of `init_config`).
+pub const ADMIN: Pubkey = pubkey!("CGyVRs7vatMvDHYC5CQB1Z3sZHPgt1beK12KbyvuXu9v");
 pub const VAULT_SEED: &[u8] = b"vault";
 pub const SHARES_SEED: &[u8] = b"shares";
 pub const SERIES_SEED: &[u8] = b"series";
@@ -51,8 +53,9 @@ const LENDING_TOKEN_PRICE_OFFSET: usize = 8 + 32 + 32 + 2 + 1 + 32 + 8;
 pub mod reverie_vault {
     use super::*;
 
-    /// One-time: the signer becomes the protocol admin and names the protocol keeper.
+    /// One-time, by `ADMIN`: names the protocol keeper and pins the USDC mint.
     pub fn init_config(ctx: Context<InitConfig>, keeper: Pubkey) -> Result<()> {
+        require_keys_eq!(ctx.accounts.admin.key(), ADMIN, VaultError::Unauthorized);
         let c = &mut ctx.accounts.config;
         c.admin = ctx.accounts.admin.key();
         c.keeper = keeper;

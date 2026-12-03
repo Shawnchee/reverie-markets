@@ -296,10 +296,14 @@ fn vault_params_must_respect_protocol_bounds() {
 fn keeper_and_config_are_admin_controlled() {
     let mut env = Env::new(VaultCfg::default());
     use anchor_lang::{InstructionData, ToAccountMetas};
-    // Config is one-time.
-    let a = reverie_vault::accounts::InitConfig { admin: env.creator.pubkey(), config: env.config, usdc_mint: env.usdc, system_program: anchor_lang::system_program::ID };
+    // Only the hard-coded ADMIN may create the Config (no front-running init_config).
     let creator = env.creator.insecure_clone();
-    assert_err(env.send(a.to_account_metas(None), reverie_vault::instruction::InitConfig { keeper: creator.pubkey() }.data(), &[&creator]), "already in use");
+    let fresh = anchor_lang::prelude::Pubkey::find_program_address(&[reverie_vault::CONFIG_SEED], &reverie_vault::ID).0;
+    env.svm.set_account(fresh, solana_account::Account::default()).unwrap();
+    let a = reverie_vault::accounts::InitConfig { admin: creator.pubkey(), config: fresh, usdc_mint: env.usdc, system_program: anchor_lang::system_program::ID };
+    assert_err(env.send(a.to_account_metas(None), reverie_vault::instruction::InitConfig { keeper: creator.pubkey() }.data(), &[&creator]), "Unauthorized");
+    let mut env = Env::new(VaultCfg::default());
+    let creator = env.creator.insecure_clone();
     // Only the admin replaces the keeper; the new keeper then runs vaults and the old one cannot.
     let set = |env: &mut Env, signer: &Keypair, k: Pubkey| {
         let a = reverie_vault::accounts::AdminOnly { admin: signer.pubkey(), config: env.config };
