@@ -14,7 +14,8 @@ import {
   PRODUCTS, PROGRAM_ID, Reverie, USDC_DEVNET, ata, configPda, positionPda, seriesPda, sharesPda, vaultPda, usd,
 } from "@reverie/sdk";
 import {
-  ATTRIBUTION, CoinGeckoClient, VAULT_PRESETS, capacity, checkEligibility, fetchHourlyPrices, fetchSimplePrices,
+  ATTRIBUTION, CoinGeckoClient, VAULT_PRESETS, capacity, coinByMint as cgCoinByMint, eligibilityOf, fetchSimplePrices, hourlyHistory,
+  type CoinInfo,
   lotExpFor, pricingSigma, quoteSeries, seriesStrikes, type Eligibility, type PresetName, type ProductKind, type Series,
 } from "@reverie/core";
 import { ROOT, connection, explorer, loadKeypair, readState, writeState, send } from "./lib.js";
@@ -88,7 +89,7 @@ export function cg() {
   return cgClient;
 }
 
-export interface CoinInfo { coinId: string; symbol: string; name: string; spotUsd: number; marketCapUsd: number | null; volume24hUsd: number | null }
+export type { CoinInfo };
 const coinCache = new Map<string, { at: number; info: CoinInfo }>();
 
 /** CoinGecko coin for a Solana mint (`/coins/solana/contract/{mint}`), cached 10 minutes. */
@@ -96,12 +97,7 @@ export async function coinByMint(mint: PublicKey): Promise<CoinInfo> {
   const k = mint.toBase58();
   const hit = coinCache.get(k);
   if (hit && Date.now() - hit.at < 10 * 60_000) return hit.info;
-  const r = await cg().get<any>(`/coins/solana/contract/${k}`, {}, { ttlMs: 0 });
-  const d = r.data;
-  const info: CoinInfo = {
-    coinId: d.id, symbol: String(d.symbol ?? "").toUpperCase(), name: d.name,
-    spotUsd: d.market_data?.current_price?.usd, marketCapUsd: d.market_data?.market_cap?.usd ?? null, volume24hUsd: d.market_data?.total_volume?.usd ?? null,
-  };
+  const info = await cgCoinByMint(cg(), k);
   coinCache.set(k, { at: Date.now(), info });
   return info;
 }
@@ -111,17 +107,14 @@ const closesCache = new Map<string, { at: number; c: number[]; days: number; asO
 export async function hourlyCloses(coinId: string) {
   const hit = closesCache.get(coinId);
   if (hit && Date.now() - hit.at < H * 1000) return hit;
-  const now = Math.floor(Date.now() / 1000);
-  const s = await fetchHourlyPrices(cg(), coinId, now - 31 * 86_400, now);
-  const days = s.t.length > 1 ? (s.t[s.t.length - 1] - s.t[0]) / 86_400 : 0;
-  const v = { at: Date.now(), c: s.c, days, asOf: s.fetchedTo };
+  const h = await hourlyHistory(cg(), coinId);
+  const v = { at: Date.now(), c: h.c, days: h.days, asOf: h.asOf };
   closesCache.set(coinId, v);
   return v;
 }
 
 export async function eligibility(info: CoinInfo): Promise<Eligibility> {
-  const { days } = await hourlyCloses(info.coinId);
-  return checkEligibility({ coinId: info.coinId, marketCapUsd: info.marketCapUsd, volume24hUsd: info.volume24hUsd, historyDays: days });
+  return eligibilityOf(info, (await hourlyCloses(info.coinId)).days);
 }
 
 /**

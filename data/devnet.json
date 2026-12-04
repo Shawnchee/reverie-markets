@@ -43,7 +43,8 @@
     "buy.jupiter-exchange-solana.1": "4sCwk7TQNwkUKZpCLkdi3twsL2WMHXmSM2jSqyY2LYpre2BdnuwAc6eXG9feXgSvUHgXoknZ7nnReHBMqALdYLd3",
     "buy.meteora.1": "63GtZX9TZHZoxBgvwQWSZFTFPCz5qXMhyQ5JQxSVbmgC3en8VzLudiU5Jfzr4y4SXQ8CEK7UAaRx6PXYH5XxWznN",
     "settle.jupiter-exchange-solana.1": "4qSAqu1xmc286AaKdCQf5MJXNVL9VxGCquKcUUC5jpTqGchRibisKhHWxNiocrjExYS6ZxdzBqt2Ew32z38tML3t",
-    "settle.meteora.1": "niWidcdX3XwUKKj1PomVNiN49U88pLo8p1UibEL91PHU4dvC86dcHNpacirikvscsYKEF4PPocpdwGop3FiWNQ2"
+    "settle.meteora.1": "niWidcdX3XwUKKj1PomVNiN49U88pLo8p1UibEL91PHU4dvC86dcHNpacirikvscsYKEF4PPocpdwGop3FiWNQ2",
+    "create.bonk.put.0": "51xSNXoeBUGxiTQKwW5GBka4RPtK9uxUEJ7GNUQfmWuGNpGQq4JU2iJiJyzKaFNUWayx9gfSak31akf9nwdRt7UL"
   },
   "lbPair": "8ZHZ7fJQPdBKxS5tkjkTqDR91qs32zK1oDS6SCtMfrkQ",
   "binStep": 80,
