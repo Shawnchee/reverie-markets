@@ -38,13 +38,13 @@ const run: Record<string, () => Promise<void>> = {
       console.log(`${r.address.toBase58()}  ${r.label.padEnd(32)} epoch ${r.v.epoch} ${r.v.live ? "live" : "open"}  ${refusal ? `NOT RUN: ${refusal}` : "run by protocol keeper"}`);
     }
   },
-  status: async () => status(await loadVault(new PublicKey(a1))),
+  status: async () => { for (const r of a1 ? [await loadVault(new PublicKey(a1))] : await listVaults()) await status(r); },
   deposit: async () => { await deposit(await loadVault(new PublicKey(a1)), Number(a2 ?? 5)); },
   withdraw: async () => { await withdraw(await loadVault(new PublicKey(a1))); },
 };
 
 if (!run[cmd]) {
-  console.log("usage: pnpm vault <init-config|create <mint> [product] [preset] [nonce]|list|status <vault>|deposit <vault> <usdc>|withdraw <vault>>");
+  console.log("usage: pnpm vault <init-config|create <mint> [product] [preset] [nonce]|list|status [vault]|deposit <vault> <usdc>|withdraw <vault>>");
   process.exit(1);
 }
 run[cmd]().then(() => process.exit(0)).catch((e) => {

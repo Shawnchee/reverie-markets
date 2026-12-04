@@ -1,4 +1,5 @@
-// Client for the permissionless vault program, shared by `pnpm vault` (CLI) and `pnpm keeper`.
+// Node wrapper around @reverie/sdk for `pnpm vault` (CLI) and `pnpm keeper`: the SDK builds the
+// instructions, this file adds keypair signing, the CoinGecko checks (server-side key) and the tx log.
 // Devnet only. Any token, any product: the vault is found by (underlying mint, product, nonce)
 // and its CoinGecko coin id is resolved from the mint.
 //
@@ -7,42 +8,31 @@
 // expiry, raised to the vault's floor if needed. Settlement is the CoinGecko hourly price at expiry.
 import fs from "node:fs";
 import path from "node:path";
-import { PublicKey, SystemProgram, Transaction, type Keypair } from "@solana/web3.js";
-import { createAssociatedTokenAccountIdempotentInstruction, createTransferInstruction, getAssociatedTokenAddressSync, TOKEN_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID } from "@solana/spl-token";
-import { AnchorProvider, Program, Wallet, BN } from "@anchor-lang/core";
+import { PublicKey, SystemProgram, Transaction, type Keypair, type TransactionInstruction } from "@solana/web3.js";
+import { createAssociatedTokenAccountIdempotentInstruction, createTransferInstruction } from "@solana/spl-token";
+import {
+  PRODUCTS, PROGRAM_ID, Reverie, USDC_DEVNET, ata, configPda, positionPda, seriesPda, sharesPda, vaultPda, usd,
+} from "@reverie/sdk";
 import {
   ATTRIBUTION, CoinGeckoClient, VAULT_PRESETS, capacity, checkEligibility, fetchHourlyPrices, fetchSimplePrices,
   lotExpFor, pricingSigma, quoteSeries, seriesStrikes, type Eligibility, type PresetName, type ProductKind, type Series,
 } from "@reverie/core";
-import { ROOT, DEVNET_USDC, connection, explorer, loadKeypair, readState, writeState, send } from "./lib.js";
-import { lendMarket } from "./spike-lend.js";
+import { ROOT, connection, explorer, loadKeypair, readState, writeState, send } from "./lib.js";
 
-export const PROGRAM_ID = new PublicKey("4qM52KdJ7AamDSfwAcYsjJqF6fguizDFJvxENdxGAUU4");
-export const USDC = new PublicKey(DEVNET_USDC);
+export { PRODUCTS, PROGRAM_ID, ata, configPda, positionPda, seriesPda, sharesPda, vaultPda, usd };
+export const USDC = USDC_DEVNET;
 const H = 3600;
 
 export const conn = connection();
 export const admin = loadKeypair("deployer");
 export const keeper = loadKeypair("keeper");
 export const bot = loadKeypair("replay-bot");
-const idl = JSON.parse(fs.readFileSync(path.join(ROOT, "target/idl/reverie_vault.json"), "utf8"));
-export const programFor = (kp: Keypair) => new Program(idl, new AnchorProvider(conn, new Wallet(kp), { commitment: "confirmed" }));
-const reader = programFor(admin);
+export const rv = new Reverie(conn);
+const reader = rv.program;
 const acc = () => reader.account as any;
-
-export const PRODUCTS: ProductKind[] = ["put", "putSpread", "callSpread"];
-const productArg = (k: ProductKind) => ({ [k]: {} });
 const productOf = (p: Record<string, unknown>): ProductKind => Object.keys(p)[0] as ProductKind;
-
-export const configPda = PublicKey.findProgramAddressSync([Buffer.from("config")], PROGRAM_ID)[0];
-export const vaultPda = (mint: PublicKey, kind: ProductKind, nonce: number) => PublicKey.findProgramAddressSync(
-  [Buffer.from("vault"), mint.toBuffer(), Buffer.from([PRODUCTS.indexOf(kind)]), new BN(nonce).toArrayLike(Buffer, "le", 8)], PROGRAM_ID)[0];
-const escrowPda = (vault: PublicKey) => PublicKey.findProgramAddressSync([Buffer.from("escrow"), vault.toBuffer()], PROGRAM_ID)[0];
-export const ata = (owner: PublicKey, mint: PublicKey) => getAssociatedTokenAddressSync(mint, owner, true);
-export const seriesPda = (vault: PublicKey, epoch: number) => PublicKey.findProgramAddressSync([Buffer.from("series"), vault.toBuffer(), new BN(epoch).toArrayLike(Buffer, "le", 8)], PROGRAM_ID)[0];
-export const sharesPda = (vault: PublicKey, u: PublicKey) => PublicKey.findProgramAddressSync([Buffer.from("shares"), vault.toBuffer(), u.toBuffer()], PROGRAM_ID)[0];
-export const positionPda = (series: PublicKey, owner: PublicKey) => PublicKey.findProgramAddressSync([Buffer.from("pos"), series.toBuffer(), owner.toBuffer()], PROGRAM_ID)[0];
-export const usd = (micro: number | bigint) => `$${(Number(micro) / 1e6).toFixed(6)}`;
+/** Sign with `signer` and send `ixs` (the SDK adds the compute budget). */
+const run = (ixs: TransactionInstruction[], signer: Keypair) => send(conn, rv.tx(ixs, signer.publicKey), [signer]);
 
 /** Thrown when CoinGecko has not published the expiry-hour point yet (retry later). */
 export class NotYet extends Error {}
@@ -152,22 +142,13 @@ export async function keeperRefusal(ref: VaultRef): Promise<string | null> {
 // ---------------------------------------------------------------- admin and creator
 
 export async function initConfig() {
-  const sig = await programFor(admin).methods.initConfig(keeper.publicKey)
-    .accountsPartial({ admin: admin.publicKey, config: configPda, usdcMint: USDC, systemProgram: SystemProgram.programId }).rpc();
+  const sig = await run([await rv.initConfigIx({ admin: admin.publicKey, keeper: keeper.publicKey })], admin);
   record("config.init", sig);
 }
 
 async function lendAccounts() {
-  const m = await lendMarket(conn, USDC);
-  const a = m.accounts;
-  return {
-    m,
-    lend: {
-      lendingAdmin: a.lendingAdmin, lending: a.lending, supplyTokenReservesLiquidity: a.supplyTokenReservesLiquidity,
-      lendingSupplyPositionOnLiquidity: a.lendingSupplyPositionOnLiquidity, rateModel: a.rateModel, lendVault: a.lendVault,
-      liquidity: a.liquidity, liquidityProgram: a.liquidityProgram, rewardsRateModel: a.rewardsRateModel, lendingProgram: a.lendingProgram,
-    },
-  };
+  const m = await rv.lend();
+  return { m };
 }
 
 /** Permissionless: `creator` makes a vault on `mint`. Refuses tokens the keeper would not run. */
@@ -178,20 +159,8 @@ export async function createVault(mint: PublicKey, kind: ProductKind, preset: Pr
   for (const c of el.checks) console.log(`  ${c.pass ? "pass" : "FAIL"}  ${c.label}: ${c.measured} (${c.threshold})`);
   if (!el.eligible && !force) throw new Error(`the protocol keeper will not run this token: ${el.failReasons.join("; ")}`);
   const p = VAULT_PRESETS[preset];
-  const lotExp = lotExpFor(info.spotUsd);
-  const cgId = Buffer.alloc(32);
-  if (info.coinId.length > 32) throw new Error("CoinGecko id longer than 32 bytes");
-  cgId.write(info.coinId, "ascii");
-  const vault = vaultPda(mint, kind, nonce);
-  const { m } = await lendAccounts();
-  const sig = await programFor(creator).methods.initVault({
-    underlyingMint: mint, coingeckoId: Array.from(cgId), product: productArg(kind), nonce: new BN(nonce), lotExp,
-    minOtmBps: p.minOtmBps, askFloorBps: p.askFloorBps, spreadCapBps: p.spreadCapBps, saleWindow: p.saleWindow, maxEpoch: p.maxEpoch,
-  }).accountsPartial({
-    creator: creator.publicKey, vault, config: configPda, usdcMint: USDC, fTokenMint: m.fTokenMint, lending: m.accounts.lending,
-    vaultUsdc: ata(vault, USDC), vaultF: ata(vault, m.fTokenMint), escrow: escrowPda(vault),
-    tokenProgram: TOKEN_PROGRAM_ID, associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
-  }).rpc();
+  const { ix, vault, lotExp } = await rv.createVaultIx({ creator: creator.publicKey, mint, coinId: info.coinId, spotUsd: info.spotUsd, kind, preset, nonce });
+  const sig = await run([ix], creator);
   record(`create.${info.coinId}.${kind}.${nonce}`, sig);
   console.log(`  vault ${vault.toBase58()}: ${info.symbol} ${kind}, preset ${preset} (strike ${p.minOtmBps / 100}% from spot), 1 contract = ${10 ** lotExp} ${info.symbol}`);
   return vault;
@@ -200,26 +169,12 @@ export async function createVault(mint: PublicKey, kind: ProductKind, preset: Pr
 // ---------------------------------------------------------------- depositors
 
 export async function deposit(ref: VaultRef, usdcAmount: number, user: Keypair = admin) {
-  const { m, lend } = await lendAccounts();
-  const v = ref.address;
-  const sig = await programFor(user).methods.deposit(new BN(Math.round(usdcAmount * 1e6))).accountsPartial({
-    user: user.publicKey, vault: v, userShares: sharesPda(v, user.publicKey), userUsdc: ata(user.publicKey, USDC),
-    vaultUsdc: ata(v, USDC), vaultF: ata(v, m.fTokenMint), usdcMint: USDC, fTokenMint: m.fTokenMint, lend,
-    tokenProgram: TOKEN_PROGRAM_ID, associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
-  }).rpc();
+  const sig = await run([await rv.depositIx({ user: user.publicKey, vault: ref.address, usdc: usdcAmount })], user);
   return record(`deposit.${ref.coinId}`, sig);
 }
 
 export async function withdraw(ref: VaultRef, user: Keypair = admin) {
-  const v = ref.address;
-  const p = programFor(user);
-  const sh = await (p.account as any).userShares.fetch(sharesPda(v, user.publicKey));
-  const { m, lend } = await lendAccounts();
-  const sig = await p.methods.withdraw(sh.shares).accountsPartial({
-    user: user.publicKey, vault: v, userShares: sharesPda(v, user.publicKey), userUsdc: ata(user.publicKey, USDC),
-    vaultUsdc: ata(v, USDC), vaultF: ata(v, m.fTokenMint), usdcMint: USDC, fTokenMint: m.fTokenMint, claimAccount: m.claimAccount, lend,
-    tokenProgram: TOKEN_PROGRAM_ID, associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
-  }).rpc();
+  const sig = await run([await rv.withdrawIx({ user: user.publicKey, vault: ref.address })], user);
   return record(`withdraw.${ref.coinId}`, sig);
 }
 
@@ -259,10 +214,8 @@ export async function open(ref: VaultRef) {
   const value = Math.floor(Number(v.fBalance) * Number(m.tokenExchangePrice) / 1e12);
   const maxQty = capacity(ref.kind, value, k1, k2, v.spreadCapBps);
   if (maxQty < 1) throw new Error(`vault value ${usd(value)} covers no contract (collateral ${usd(collateral)}); needs deposits`);
-  const sig = await programFor(keeper).methods
-    .openSeries(new BN(spotMicro), new BN(k1), new BN(k2), new BN(expiry), new BN(ask), new BN(maxQty))
-    .accountsPartial({ keeper: keeper.publicKey, config: configPda, vault: ref.address, series: seriesPda(ref.address, Number(v.epoch)), lending: m.accounts.lending, systemProgram: SystemProgram.programId })
-    .rpc();
+  const vi = await rv.vault(ref.address);
+  const sig = await run([await rv.openSeriesIx({ keeper: keeper.publicKey, vault: vi, spot: spotMicro, k1, k2, expiry, ask, maxQty })], keeper);
   record(`open.${ref.coinId}.${v.epoch}`, sig);
   return { sig, epoch: Number(v.epoch), spot: spotMicro, k1, k2, expiry, ask, model: modelMicro, floor: floorMicro, sigma, maxQty, probItm: q.probPayout, lot, volAsOf: asOf, spotAgeS: ageS };
 }
@@ -278,12 +231,7 @@ export async function settle(ref: VaultRef, epoch: number) {
   if (!pt) throw new NotYet(`CoinGecko has no ${ref.coinId} hourly point at ${new Date(expiry * 1000).toISOString()} yet`);
   const v = await acc().vault.fetch(ref.address);
   const price = Math.round(pt[1] * 10 ** v.lotExp * 1e6);
-  const { m, lend } = await lendAccounts();
-  const sig = await programFor(keeper).methods.settle(new BN(price)).accountsPartial({
-    keeper: keeper.publicKey, config: configPda, vault: ref.address, series, vaultUsdc: ata(ref.address, USDC), vaultF: ata(ref.address, m.fTokenMint),
-    escrow: escrowPda(ref.address), usdcMint: USDC, fTokenMint: m.fTokenMint, claimAccount: m.claimAccount, lend,
-    tokenProgram: TOKEN_PROGRAM_ID, associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
-  }).rpc();
+  const sig = await run([await rv.settleIx({ keeper: keeper.publicKey, vault: ref.address, epoch, price })], keeper);
   record(`settle.${ref.coinId}.${epoch}`, sig);
   const after = await acc().series.fetch(series);
   return { sig, epoch, price, cgTime: pt[0] / 1000, k1: Number(after.k1), k2: Number(after.k2), payoutPerContract: Number(after.payoutPerContract), sold: Number(after.sold) };
@@ -304,22 +252,12 @@ async function fundBot() {
 export async function buy(ref: VaultRef, qty: number, epoch: number) {
   const bal = await conn.getBalance(bot.publicKey);
   if (bal < 50_000_000 || !(await conn.getAccountInfo(ata(bot.publicKey, USDC)))) await fundBot();
-  const { m, lend } = await lendAccounts();
-  const series = seriesPda(ref.address, epoch);
-  const sig = await programFor(bot).methods.buy(new BN(qty)).accountsPartial({
-    buyer: bot.publicKey, vault: ref.address, series, position: positionPda(series, bot.publicKey), buyerUsdc: ata(bot.publicKey, USDC),
-    vaultUsdc: ata(ref.address, USDC), vaultF: ata(ref.address, m.fTokenMint), usdcMint: USDC, fTokenMint: m.fTokenMint, lend,
-    tokenProgram: TOKEN_PROGRAM_ID, associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
-  }).rpc();
+  const sig = await run([await rv.buyIx({ buyer: bot.publicKey, vault: ref.address, epoch, qty })], bot);
   return record(`buy.${ref.coinId}.${epoch}`, sig);
 }
 
 export async function claim(ref: VaultRef, epoch: number) {
-  const series = seriesPda(ref.address, epoch);
-  const sig = await programFor(bot).methods.claim().accountsPartial({
-    buyer: bot.publicKey, vault: ref.address, series, position: positionPda(series, bot.publicKey), escrow: escrowPda(ref.address),
-    buyerUsdc: ata(bot.publicKey, USDC), tokenProgram: TOKEN_PROGRAM_ID,
-  }).rpc();
+  const sig = await run([await rv.claimIx({ buyer: bot.publicKey, vault: ref.address, epoch })], bot);
   return record(`claim.${ref.coinId}.${epoch}`, sig);
 }
 

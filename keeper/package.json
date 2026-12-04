@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@reverie/core": "workspace:*",
+    "@reverie/sdk": "workspace:*",
     "@solana/web3.js": "^1.99.0"
   }
 }
