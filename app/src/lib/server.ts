@@ -1,0 +1,202 @@
+// Server-only helpers for the API routes. The CoinGecko key and the RPC URL (which embeds a key) are
+// read here and never sent to the browser. Do not import this file from a client component.
+import fs from "node:fs";
+import path from "node:path";
+import { Connection, PublicKey } from "@solana/web3.js";
+import {
+  ATTRIBUTION, CoinGeckoClient, VAULT_PRESETS, coinByMint, eligibilityOf, hourlyHistory, lotExpFor, pricingSigma,
+  quoteSeries, seriesStrikes, collateralPerContract, fetchHourlyOhlc, vsLimit, VS_LIMIT_DEFAULTS,
+  type CoinInfo, type Eligibility, type ProductKind, type VsLimitSummary,
+} from "@reverie/core";
+import { Reverie, type SeriesInfo, type VaultInfo } from "@reverie/sdk";
+
+export const ROOT = path.resolve(process.cwd(), "..");
+export { ATTRIBUTION };
+
+// Secrets live in the repo-root .env (Next only reads app/.env). Load the missing ones, server-side.
+(function loadRootEnv() {
+  const f = path.join(ROOT, ".env");
+  if (!fs.existsSync(f)) return;
+  for (const line of fs.readFileSync(f, "utf8").split("\n")) {
+    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);
+    if (m && !m[1].startsWith("NEXT_PUBLIC_") && process.env[m[1]] === undefined) process.env[m[1]] = m[2].replace(/^["']|["']$/g, "");
+  }
+})();
+
+let cgClient: CoinGeckoClient | undefined;
+function cg() {
+  cgClient ??= new CoinGeckoClient({ cacheDir: path.join(ROOT, "data/cache/raw") });
+  if (!cgClient.hasKey) throw new Error("server has no CoinGecko API key configured");
+  return cgClient;
+}
+
+let rvClient: Reverie | undefined;
+export function rv() {
+  const url = process.env.SOLANA_RPC_URL || "https://api.devnet.solana.com";
+  if (/mainnet/i.test(url)) throw new Error("devnet only");
+  rvClient ??= new Reverie(new Connection(url, "confirmed"));
+  return rvClient;
+}
+
+export function parseMint(s: string | null): PublicKey | null {
+  if (!s || s.length > 44) return null;
+  try { return new PublicKey(s); } catch { return null; }
+}
+
+// ---------------------------------------------------------------- token check (create flow)
+
+export interface ProductPreview {
+  kind: ProductKind;
+  /** USD per token. */
+  k1: number;
+  k2: number;
+  /** USD per contract (10^lotExp tokens), 1-hour tenor at the current CoinGecko vol. */
+  premium: number;
+  collateral: number;
+  premiumPctOfCollateral: number;
+  probPayout: number;
+}
+
+export interface TokenCheck {
+  mint: string;
+  coin: CoinInfo;
+  eligibility: Eligibility;
+  lotExp: number;
+  sigma: { rv7: number; rv30: number; sigma: number; source: string } | null;
+  previews: ProductPreview[];
+  asOf: string;
+  attribution: string;
+}
+
+const checkCache = new Map<string, { at: number; v: TokenCheck }>();
+
+/** Mint -> CoinGecko coin, eligibility and a 1-hour quote preview per product (demo preset). Cached 10 min. */
+export async function checkToken(mint: PublicKey): Promise<TokenCheck> {
+  const key = mint.toBase58();
+  const hit = checkCache.get(key);
+  if (hit && Date.now() - hit.at < 10 * 60_000) return hit.v;
+  const coin = await coinByMint(cg(), key);
+  const hist = await hourlyHistory(cg(), coin.coinId);
+  const eligibility = eligibilityOf(coin, hist.days);
+  const lotExp = lotExpFor(coin.spotUsd);
+  const lot = 10 ** lotExp;
+  let sigma: TokenCheck["sigma"] = null;
+  const previews: ProductPreview[] = [];
+  if (hist.c.length > 200) {
+    sigma = pricingSigma(hist.c);
+    const p = VAULT_PRESETS.demo;
+    const spotMicro = Math.floor(coin.spotUsd * lot * 1e6);
+    for (const kind of ["put", "putSpread", "callSpread"] as ProductKind[]) {
+      const { k1, k2 } = seriesStrikes(kind, spotMicro, p.minOtmBps, p.widthBps);
+      const K1 = k1 / lot / 1e6, K2 = k2 / lot / 1e6;
+      const q = quoteSeries(kind === "put" ? { kind, strike: K1 } : { kind, k1: K1, k2: K2 }, { spot: coin.spotUsd, t: 1 / 8760, sigma: sigma.sigma });
+      const collateral = collateralPerContract(kind, k1, k2) / 1e6;
+      const floor = (collateral * p.askFloorBps) / 10_000;
+      const premium = Math.max(q.premium * lot, floor);
+      previews.push({ kind, k1: K1, k2: K2, premium, collateral, premiumPctOfCollateral: (premium / collateral) * 100, probPayout: q.probPayout });
+    }
+  }
+  const v: TokenCheck = { mint: key, coin, eligibility, lotExp, sigma, previews, asOf: hist.asOf, attribution: ATTRIBUTION };
+  checkCache.set(key, { at: Date.now(), v });
+  return v;
+}
+
+// ---------------------------------------------------------------- vault reads
+
+export interface VaultView {
+  address: string;
+  creator: string;
+  underlying: string;
+  coinId: string;
+  kind: ProductKind;
+  nonce: number;
+  lotExp: number;
+  minOtmBps: number;
+  epoch: number;
+  live: boolean;
+  paused: boolean;
+  valueUsd: number;
+  series: SeriesView[];
+}
+
+export interface SeriesView {
+  epoch: number;
+  /** USD per token. */
+  spotAtOpen: number;
+  k1: number;
+  k2: number;
+  /** USD per contract. */
+  ask: number;
+  sold: number;
+  maxQty: number;
+  expiry: number;
+  settled: boolean;
+  settlePrice: number;
+  payoutPerContract: number;
+}
+
+function seriesView(s: SeriesInfo, lotExp: number): SeriesView {
+  const perToken = (m: number) => m / 1e6 / 10 ** lotExp;
+  return {
+    epoch: s.epoch, spotAtOpen: perToken(s.spotAtOpen), k1: perToken(s.k1), k2: perToken(s.k2), ask: s.ask / 1e6,
+    sold: s.sold, maxQty: s.maxQty, expiry: s.expiry, settled: s.settled, settlePrice: perToken(s.settlePrice), payoutPerContract: s.payoutPerContract / 1e6,
+  };
+}
+
+export async function vaultView(v: VaultInfo, withSeries = true): Promise<VaultView> {
+  const r = rv();
+  const [valueMicro, series] = await Promise.all([r.valueMicro(v), withSeries ? r.seriesHistory(v) : Promise.resolve([])]);
+  return {
+    address: v.address.toBase58(), creator: v.creator.toBase58(), underlying: v.underlying.toBase58(), coinId: v.coinId, kind: v.kind,
+    nonce: v.nonce, lotExp: v.lotExp, minOtmBps: v.minOtmBps, epoch: v.epoch, live: v.live, paused: v.paused,
+    valueUsd: valueMicro / 1e6, series: series.map((s) => seriesView(s, v.lotExp)),
+  };
+}
+
+/** The protocol keeper's decision log entries for one vault (devnet runs), newest last. */
+export function keeperLog(vault: string): Record<string, unknown>[] {
+  const f = path.join(ROOT, "data/keeper-log.jsonl");
+  if (!fs.existsSync(f)) return [];
+  return fs.readFileSync(f, "utf8").split("\n").filter(Boolean).flatMap((l) => {
+    try { const e = JSON.parse(l); return e.vault === vault ? [e] : []; } catch { return []; }
+  });
+}
+
+// ---------------------------------------------------------------- put vault vs rolling limit (backtest)
+
+export interface Comparison {
+  coinId: string;
+  otmBps: number;
+  premiumShares: number[];
+  summary: VsLimitSummary;
+  /** Cumulative % on K, sampled, for the chart: [t, vault at 100% premium, vault at 0%, limit]. */
+  curve: [number, number, number, number][];
+  asOf: string;
+  attribution: string;
+}
+
+const cmpCache = new Map<string, { at: number; v: Comparison }>();
+export const isCoinId = (s: string | null): s is string => !!s && /^[a-z0-9-]{1,64}$/.test(s);
+
+/** 30 hourly series back-tested on CoinGecko hourly candles (61 days fetched: 31 warm up the vol). Cached 1 h. */
+export async function comparison(coinId: string, otmBps: number): Promise<Comparison> {
+  const key = `${coinId}:${otmBps}`;
+  const hit = cmpCache.get(key);
+  if (hit && Date.now() - hit.at < 3600_000) return hit.v;
+  const now = Math.floor(Date.now() / 1000 / 3600) * 3600;
+  const o = await fetchHourlyOhlc(cg(), coinId, now - 61 * 86_400, now);
+  const params = { ...VS_LIMIT_DEFAULTS, otmBps };
+  const { hours, summary } = vsLimit(o, params);
+  const curve: Comparison["curve"] = [];
+  let v1 = 0, v0 = 0, lim = 0;
+  const step = Math.max(1, Math.floor(hours.length / 240));
+  hours.forEach((h, i) => {
+    v1 += ((h.premium - h.putLoss) / h.k) * 100;
+    v0 += (-h.putLoss / h.k) * 100;
+    lim += (h.limitPnl / h.k) * 100;
+    if (i % step === 0 || i === hours.length - 1) curve.push([h.t + 3600, v1, v0, lim]);
+  });
+  const v: Comparison = { coinId, otmBps, premiumShares: params.premiumShares, summary, curve, asOf: o.fetchedTo, attribution: ATTRIBUTION };
+  cmpCache.set(key, { at: Date.now(), v });
+  return v;
+}

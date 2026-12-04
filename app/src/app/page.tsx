@@ -32,11 +32,11 @@ export default function Home() {
         </div>
 
         <div className="relative mt-10 flex gap-1.5 rounded-full bg-white p-1.5 shadow-[0_8px_30px_-12px_rgba(0,0,0,0.18)]">
-          <Link href="/docs#create" className="rounded-full bg-black/5 px-5 py-3 text-[15px] transition-transform hover:scale-105 sm:px-7 sm:text-base">
+          <Link href="/create" className="rounded-full bg-black/5 px-5 py-3 text-[15px] transition-transform hover:scale-105 sm:px-7 sm:text-base">
             Create<span className="hidden sm:inline"> a</span> vault
           </Link>
-          <Link href="/docs" className="rounded-full bg-black/5 px-5 py-3 text-[15px] transition-transform hover:scale-105 sm:px-7 sm:text-base">
-            <span className="hidden sm:inline">Read the d</span><span className="sm:hidden">D</span>ocs
+          <Link href="/vaults" className="rounded-full bg-black/5 px-5 py-3 text-[15px] transition-transform hover:scale-105 sm:px-7 sm:text-base">
+            <span className="hidden sm:inline">See live vaults</span><span className="sm:hidden">Vaults</span>
           </Link>
         </div>
       </section>
