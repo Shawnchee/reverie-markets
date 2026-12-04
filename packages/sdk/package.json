@@ -1,0 +1,24 @@
+{
+  "name": "@reverie/sdk",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Client for the Reverie permissionless option-vault program (devnet). Builds instructions; the caller signs.",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "test": "tsx --test 'src/**/*.test.ts'",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@anchor-lang/core": "1.2.1",
+    "@reverie/core": "workspace:*",
+    "@solana/spl-token": "^0.4.15",
+    "@solana/web3.js": "^1.99.0",
+    "buffer": "^6.0.3"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

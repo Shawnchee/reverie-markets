@@ -44,6 +44,9 @@ importers:
       '@reverie/core':
         specifier: workspace:*
         version: link:../packages/core
+      '@reverie/sdk':
+        specifier: workspace:*
+        version: link:../packages/sdk
       '@solana/web3.js':
         specifier: ^1.99.0
         version: 1.99.0(bufferutil@4.2.0)(typescript@7.0.2)(utf-8-validate@6.1.0)
@@ -70,6 +73,34 @@ importers:
         specifier: ^7.0.2
         version: 7.0.2
 
+  packages/sdk:
+    dependencies:
+      '@anchor-lang/core':
+        specifier: 1.2.1
+        version: 1.2.1(bufferutil@4.2.0)(typescript@7.0.2)
+      '@reverie/core':
+        specifier: workspace:*
+        version: link:../core
+      '@solana/spl-token':
+        specifier: ^0.4.15
+        version: 0.4.15(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@7.0.2))(bufferutil@4.2.0)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@7.0.2)
+      '@solana/web3.js':
+        specifier: ^1.99.0
+        version: 1.99.0(bufferutil@4.2.0)(typescript@7.0.2)(utf-8-validate@6.1.0)
+      buffer:
+        specifier: ^6.0.3
+        version: 6.0.3
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.11
+        version: 26.6.11
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.15
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+
   scripts:
     dependencies:
       '@anchor-lang/core':
@@ -84,6 +115,9 @@ importers:
       '@reverie/core':
         specifier: workspace:*
         version: link:../packages/core
+      '@reverie/sdk':
+        specifier: workspace:*
+        version: link:../packages/sdk
       '@solana/spl-token':
         specifier: ^0.4.15
         version: 0.4.15(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@7.0.2))(bufferutil@4.2.0)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@7.0.2)
@@ -126,10 +160,6 @@ packages:
 
   '@anchor-lang/core@1.2.1':
     resolution: {integrity: sha512-hpaczf9elfPkJ8Nw14HLG58VbuBqZtVEXBPKqn6RA/0d3WJxHlFWMzfYHoI0hTEacd/Tfi5fl94A6q3Ugnvtyg==}
-    engines: {node: '>=20.18'}
-
-  '@anchor-lang/core@1.2.2':
-    resolution: {integrity: sha512-tOYGn2syuXNJyo/UtHydvGKQAwA0eZlO09rJeB7LkMQrMhA7saoqUCZj0vd44yDxxSkIpJ4F1WZQagL1oxhQMA==}
     engines: {node: '>=20.18'}
 
   '@anchor-lang/errors@1.2.2':
@@ -1738,25 +1768,6 @@ snapshots:
       - typescript
       - utf-8-validate
 
-  '@anchor-lang/core@1.2.2(bufferutil@4.2.0)(typescript@7.0.2)':
-    dependencies:
-      '@anchor-lang/borsh': 1.2.2(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@7.0.2))
-      '@anchor-lang/errors': 1.2.2
-      '@noble/hashes': 1.8.0
-      '@solana/web3.js': 1.99.0(bufferutil@4.2.0)(typescript@7.0.2)(utf-8-validate@6.1.0)
-      bn.js: 5.2.5
-      bs58: 4.0.1
-      buffer-layout: 1.2.2
-      eventemitter3: 4.0.7
-      pako: 2.2.0
-      superstruct: 0.15.5
-      toml: 3.0.0
-    transitivePeerDependencies:
-      - bufferutil
-      - encoding
-      - typescript
-      - utf-8-validate
-
   '@anchor-lang/errors@1.2.2': {}
 
   '@babel/runtime@7.29.16': {}
@@ -2001,7 +2012,7 @@ snapshots:
 
   '@jup-ag/lend@1.0.0(bufferutil@4.2.0)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@7.0.2)':
     dependencies:
-      '@anchor-lang/core': 1.2.2(bufferutil@4.2.0)(typescript@7.0.2)
+      '@anchor-lang/core': 1.2.1(bufferutil@4.2.0)(typescript@7.0.2)
       '@solana/spl-token': 0.4.15(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@7.0.2))(bufferutil@4.2.0)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@7.0.2)
       '@solana/web3.js': 1.99.0(bufferutil@4.2.0)(typescript@7.0.2)(utf-8-validate@6.1.0)
       axios: 1.21.1

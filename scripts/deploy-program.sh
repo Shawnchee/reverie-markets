@@ -11,3 +11,5 @@ AGAVE_BIN="${AGAVE_BIN:-$HOME/.cache/reverie/agave-4.4.2/bin}"
 (cd programs/reverie_vault && cargo build-sbf --tools-version v1.54 --arch v3 --sbf-out-dir ../../target/deploy-v3)
 "$AGAVE_BIN/solana" program deploy target/deploy-v3/reverie_vault.so \
   --program-id 4qM52KdJ7AamDSfwAcYsjJqF6fguizDFJvxENdxGAUU4 -k keys/deployer.json -u devnet --with-compute-unit-price 1000
+# The SDK ships the IDL from idls/ (target/ is gitignored). Refresh it after `pnpm build:program`.
+[ -f target/idl/reverie_vault.json ] && cp target/idl/reverie_vault.json idls/reverie_vault.json
