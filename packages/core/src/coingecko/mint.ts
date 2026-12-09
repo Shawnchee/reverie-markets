@@ -30,9 +30,9 @@ export async function coinByMint(cg: CoinGeckoClient, mint: string): Promise<Coi
   };
 }
 
-/** Last 31 days of CoinGecko hourly closes (RV30 needs 721) and how many days they span. */
+/** Last 32 days of CoinGecko hourly closes (RV30 needs 721; the extra day covers hours CoinGecko is missing) and how many days they span. */
 export async function hourlyHistory(cg: CoinGeckoClient, coinId: string, now = Math.floor(Date.now() / 1000)) {
-  const s = await fetchHourlyPrices(cg, coinId, now - 31 * 86_400, now);
+  const s = await fetchHourlyPrices(cg, coinId, now - 32 * 86_400, now);
   const days = s.t.length > 1 ? (s.t[s.t.length - 1] - s.t[0]) / 86_400 : 0;
   return { t: s.t, c: s.c, days, asOf: s.fetchedTo };
 }
