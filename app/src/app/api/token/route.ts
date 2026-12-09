@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { CoinGeckoError } from "@reverie/core";
-import { checkToken, parseMint } from "@/lib/server";
+import { NoKeyError, checkToken, parseMint } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +11,7 @@ export async function GET(req: Request) {
   try {
     return NextResponse.json(await checkToken(mint));
   } catch (e) {
+    if (e instanceof NoKeyError) return NextResponse.json({ error: e.message }, { status: 503 });
     if (e instanceof CoinGeckoError && e.status === 404) {
       return NextResponse.json({ error: "CoinGecko has no coin for this mint, so it cannot be priced or settled" }, { status: 404 });
     }

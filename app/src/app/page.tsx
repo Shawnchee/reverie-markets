@@ -18,8 +18,8 @@ export default function Home() {
           Any Token Can Have<br />An Options Market.
         </h1>
         <p className="mt-4 max-w-md text-center text-[15px] leading-relaxed text-black/60 sm:text-base">
-          Paste a mint, get a permissionless option-selling vault. Depositors earn premium instead of
-          waiting in a limit order. Priced and settled with CoinGecko data.
+          Paste a mint, get a permissionless option-selling vault. Depositors can earn premium where a limit order
+          earns nothing, and can lose when the price falls through the strike. Priced and settled with CoinGecko data.
         </p>
 
         <div className="relative mt-8 flex justify-center sm:mt-10">

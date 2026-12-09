@@ -5,6 +5,7 @@ import { explorerAddr } from "@/components/brand";
 import { keeperLog, parseMint, rv, vaultView, type VaultView } from "@/lib/server";
 import { PRODUCT_NAME, money, outcome } from "@/lib/format";
 import { LimitComparison } from "@/components/limit-comparison";
+import { VaultActions } from "@/components/vault-actions";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +28,7 @@ export default async function VaultPage({ params }: { params: Promise<{ address:
       <p className="mt-3 text-sm text-black/55">
         Vault <a className="font-mono underline" href={explorerAddr(v.address)} target="_blank" rel="noreferrer">{short(v.address)}</a> ·
         created by <a className="font-mono underline" href={explorerAddr(v.creator)} target="_blank" rel="noreferrer">{short(v.creator)}</a> (no powers after creation) ·
-        strike {v.minOtmBps / 100}% from CoinGecko spot · 1 contract = {lot.toLocaleString()} tokens
+        strike {v.minOtmBps / 100}% from CoinGecko spot · 1 contract = {lot.toLocaleString()} {lot === 1 ? "token" : "tokens"}
       </p>
 
       <dl className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -36,9 +37,11 @@ export default async function VaultPage({ params }: { params: Promise<{ address:
         <Card k="Premium taken in" v={money(o.premiumIn)} />
         <Card k="Paid to buyers" v={money(o.paidOut)} />
       </dl>
-      <p className="mt-2 text-xs text-black/45">Devnet. Buyers are our bot (simulated), 10 contracts a series. Amounts are cents: this proves the mechanism, not returns.</p>
+      <p className="mt-2 text-xs text-black/45">Devnet. Buyers are our bot (simulated); see the Sold column. Amounts are cents: this proves the mechanism, not returns.</p>
 
-      <section className="mt-8 rounded-[2rem] bg-white p-5 shadow-[0_8px_30px_-12px_rgba(0,0,0,0.12)] sm:p-6">
+      <VaultActions vault={v.address} live={v.live} totalShares={v.totalShares} valueUsd={v.valueUsd} />
+
+      <section className="mt-4 rounded-[2rem] bg-white p-5 shadow-[0_8px_30px_-12px_rgba(0,0,0,0.12)] sm:p-6">
         <h2 className="font-medium">Series</h2>
         <div className="mt-3 overflow-x-auto">
           <table className="w-full min-w-[640px] text-left text-sm">

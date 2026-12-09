@@ -1,12 +1,13 @@
 "use client";
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { PublicKey, type Transaction } from "@solana/web3.js";
+import { PublicKey } from "@solana/web3.js";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import { Reverie, type ProductKind } from "@reverie/sdk";
 import type { TokenCheck } from "@/lib/server";
 import { Shell } from "@/components/shell";
 import { explorerAddr } from "@/components/brand";
+import { friendly, txUrl, useSend } from "@/lib/wallet-tx";
 
 const EXAMPLES = [
   { label: "MET", mint: "METvsvVRapdj9cFLzq4Tr43xK4tAjQfwX76z3n6mWQL" },
@@ -22,11 +23,11 @@ const PRODUCT_COPY: Record<ProductKind, { name: string; line: string }> = {
 };
 
 const fmt = (n: number, d = 6) => `$${n.toLocaleString("en-US", { maximumFractionDigits: d, minimumFractionDigits: Math.min(d, 2) })}`;
-const txUrl = (sig: string) => `https://explorer.solana.com/tx/${sig}?cluster=devnet`;
 
 export default function Create() {
   const { connection } = useConnection();
-  const { publicKey, sendTransaction } = useWallet();
+  const { publicKey } = useWallet();
+  const send = useSend();
   const rv = useMemo(() => new Reverie(connection), [connection]);
 
   const [mint, setMint] = useState("");
@@ -50,15 +51,6 @@ export default function Create() {
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally { setLoading(false); }
-  }
-
-  async function send(tx: Transaction) {
-    const bh = await connection.getLatestBlockhash("confirmed");
-    tx.recentBlockhash = bh.blockhash;
-    const sig = await sendTransaction(tx, connection);
-    const r = await connection.confirmTransaction({ signature: sig, ...bh }, "confirmed");
-    if (r.value.err) throw new Error(`transaction failed: ${JSON.stringify(r.value.err)}`);
-    return sig;
   }
 
   async function createVault() {
@@ -138,6 +130,11 @@ export default function Create() {
                 Thin markets are easy to move, and the settlement price comes from CoinGecko.
               </p>
             )}
+            {check.cached && (
+              <p className="mt-3 rounded-2xl bg-amber-50 px-4 py-3 text-xs text-amber-900">
+                Cached CoinGecko snapshot from {new Date(check.asOf).toUTCString()}: this server has no CoinGecko API key. Prices are not current; the keeper always uses live data.
+              </p>
+            )}
             {check.sigma && (
               <p className="mt-3 text-xs text-black/50">
                 Volatility from CoinGecko hourly closes: RV7 {(check.sigma.rv7 * 100).toFixed(0)}%, RV30 {(check.sigma.rv30 * 100).toFixed(0)}% (the higher is used). As of {new Date(check.asOf).toUTCString()}.
@@ -152,6 +149,9 @@ export default function Create() {
         <section className="mt-4 rounded-[2rem] bg-white p-5 shadow-[0_8px_30px_-12px_rgba(0,0,0,0.12)] sm:p-6">
           <Step n={2} title="Product" />
           <p className="mt-1 text-sm text-black/55">One product per vault. Preset: demo (strike 1% from spot, spreads 2% wide, 1-hour series on devnet).</p>
+          {check.previews.length === 0 && (
+            <p className="mt-4 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900">CoinGecko returned fewer than 721 hourly prices for this coin, so no series can be priced yet. Try again in an hour.</p>
+          )}
           <div className="mt-4 grid gap-2 sm:grid-cols-3">
             {check.previews.map((p) => (
               <button key={p.kind} onClick={() => setKind(p.kind)}
@@ -212,13 +212,6 @@ export default function Create() {
       {check && eligible && <SdkSnippet mint={check.mint} coinId={check.coin.coinId} spot={check.coin.spotUsd} kind={kind} />}
     </Shell>
   );
-}
-
-function friendly(e: unknown): string {
-  const m = e instanceof Error ? e.message : String(e);
-  if (/User rejected/i.test(m)) return "You rejected the transaction in your wallet.";
-  if (/AccountNotFound|could not find account|insufficient lamports|0x1\b/i.test(m)) return `${m}. Check that your wallet is on devnet and has devnet SOL (and devnet USDC to deposit).`;
-  return m;
 }
 
 function SdkSnippet({ mint, coinId, spot, kind }: { mint: string; coinId: string; spot: number; kind: ProductKind }) {

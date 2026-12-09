@@ -37,6 +37,7 @@ export function LimitComparison({ coinId, otmBps }: { coinId: string; otmBps: nu
       {!d && !err && <p className="mt-4 text-sm text-black/45">Loading CoinGecko candles…</p>}
       {s && d && (
         <>
+          {d.cached && <p className="mt-4 rounded-2xl bg-amber-50 px-4 py-3 text-xs text-amber-900">Cached snapshot of CoinGecko candles (this server has no API key).</p>}
           <p className="mt-4 text-xs text-black/45">{day(s.from)} to {day(s.to)} · {s.hours} hours · result = sum of hourly P&amp;L as % of the USDC each side sets aside (not compounded, not an APY)</p>
           <ul className="mt-2 space-y-1.5 text-sm">
             {rows.map((r) => (
@@ -48,9 +49,9 @@ export function LimitComparison({ coinId, otmBps }: { coinId: string; otmBps: nu
           </ul>
           <Chart curve={d.curve} />
           <div className="mt-4 grid gap-2 text-sm sm:grid-cols-3">
-            <Fact n={s.vaultBetterHours} of={s.hours} line="hours the vault came out ahead: it keeps the premium, and when both lose it loses less" />
+            <Fact n={s.vaultBetterHours} of={s.hours} line="hours the vault came out ahead: it keeps the premium, and when both lose it loses less by the premium" />
             <Fact n={s.limitBetterHours} of={s.hours} line="hours the limit order came out ahead: the price dipped to the strike and recovered by more than the premium" />
-            <Fact n={s.closedBelowK} of={s.hours} line={`hours closed below the strike, where both lose the same amount. Worst vault hour: ${pct(s.worstVaultHourPct)}`} />
+            <Fact n={s.closedBelowK} of={s.hours} line={`hours closed below the strike: both lose the same price drop, the vault offset by its premium. Worst vault hour: ${pct(s.worstVaultHourPct)}`} />
           </div>
           <p className="mt-4 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
             What decides it is the premium. Average model premium here: {s.avgPremiumPct.toFixed(3)}% of the strike per hour. If buyers pay much less than our model,

@@ -68,7 +68,7 @@ export function VaultCard() {
         <a href={explorerAddr(MET.vault)} target="_blank" rel="noreferrer" className="mt-4 block rounded-full bg-gradient-to-b from-emerald-600 to-emerald-800 py-2.5 text-center text-[13px] font-medium ring-1 ring-white/15 transition-colors hover:from-emerald-500">
           View vault on explorer
         </a>
-        <p className="mt-2.5 text-center text-[10px] leading-tight text-white/45">Devnet. The buyer is our bot (simulated). Data by CoinGecko API.</p>
+        <p className="mt-2.5 text-center text-[10px] leading-tight text-white/45">Devnet, 3 Dec 2026 snapshot. The buyer is our bot (simulated). Data by CoinGecko API.</p>
       </div>
     </div>
   );

@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
-import { comparison, isCoinId } from "@/lib/server";
+import { NoKeyError, comparison, isCoinId } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 
-/** GET /api/compare?coin=<coingecko id>&otm=<bps>: put vault vs rolling limit buy, 30 days of hourly candles. */
+/** GET /api/compare?coin=<coingecko id>&otm=<bps>: put vault vs rolling limit buy, 31 days (744 hours) of hourly candles. */
 export async function GET(req: Request) {
   const q = new URL(req.url).searchParams;
   const coin = q.get("coin");
@@ -14,6 +14,7 @@ export async function GET(req: Request) {
   try {
     return NextResponse.json(await comparison(coin, otm));
   } catch (e) {
+    if (e instanceof NoKeyError) return NextResponse.json({ error: e.message }, { status: 503 });
     console.error("comparison failed:", e instanceof Error ? e.message : "unknown error");
     return NextResponse.json({ error: "CoinGecko candles unavailable for this coin right now" }, { status: 502 });
   }

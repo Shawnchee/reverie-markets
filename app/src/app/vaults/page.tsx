@@ -18,7 +18,7 @@ export default async function Vaults() {
         <h1 className="font-serif text-[40px] leading-[1.1] sm:text-[56px]">Vaults</h1>
         <Link href="/create" className="rounded-full bg-ink px-5 py-3 text-sm text-white transition-transform hover:scale-105">Launch a vault</Link>
       </div>
-      <p className="mt-3 text-black/60">Every vault on the program, read live from Solana devnet. Anyone made them; the protocol keeper runs them.</p>
+      <p className="mt-3 text-black/60">Vaults on the program, read live from Solana devnet (one early vault in an older account format is not listed). Anyone made them; the protocol keeper runs them.</p>
       {error && <p className="mt-6 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
       <ul className="mt-8 space-y-3">
         {vaults.map((v) => {

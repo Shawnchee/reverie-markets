@@ -9,6 +9,7 @@ const TOC = [
   ["products", "Products"],
   ["lifecycle", "Epoch lifecycle"],
   ["create", "Create a vault"],
+  ["sdk", "SDK"],
   ["program", "Program reference"],
   ["keeper", "Protocol keeper"],
   ["pricing", "Pricing"],
@@ -187,6 +188,32 @@ pnpm vault deposit <vault> 5`}</Pre>
             ineligible token. For example, FWOG, at a $2.7M market cap, was refused on 3 Dec. The program itself
             accepts any mint; the keeper won&apos;t run an ineligible vault.
           </P>
+
+          <H2 id="sdk">SDK</H2>
+          <P>
+            <Code>@reverie/sdk</Code> (<Code>packages/sdk</Code>) builds every instruction and reads vaults and series.
+            The caller signs. It holds no keys and calls no CoinGecko endpoint: you pass the CoinGecko id and spot,
+            and the keeper re-checks them. The app&apos;s <a className="underline decoration-white/30 hover:decoration-white" href="/create">/create</a> page
+            uses exactly these calls.
+          </P>
+          <Pre>{`import { Reverie } from "@reverie/sdk";
+
+const rv = new Reverie(connection);                 // devnet
+const { ix, vault } = await rv.createVaultIx({
+  creator: wallet.publicKey,
+  mint: new PublicKey("METvsvVRapdj9cFLzq4Tr43xK4tAjQfwX76z3n6mWQL"),
+  coinId: "meteora",                                // CoinGecko id for the mint
+  spotUsd: 0.16,                                    // sets the contract size
+  kind: "put",                                      // or "putSpread" | "callSpread"
+});
+await wallet.sendTransaction(rv.tx([ix], wallet.publicKey), connection);
+
+const dep = await rv.depositIx({ user: wallet.publicKey, vault, usdc: 5 });
+await wallet.sendTransaction(rv.tx([dep], wallet.publicKey), connection);
+
+await rv.listVaults();                              // every vault on the program
+await rv.seriesHistory(await rv.vault(vault), 10);  // its last 10 series
+await rv.withdrawIx({ user: wallet.publicKey, vault }); // all your shares, between series`}</Pre>
 
           <H2 id="program">Program reference</H2>
           <P>Program id <a className="underline decoration-white/30 hover:decoration-white" href={explorerAddr(PROGRAM_ID)} target="_blank" rel="noreferrer"><Code>{PROGRAM_ID}</Code></a></P>

@@ -23,6 +23,27 @@ export { ATTRIBUTION };
   }
 })();
 
+// ---------------------------------------------------------------- keyless fallback
+// With no COINGECKO_API_KEY (a fresh clone), the token check and the comparison serve committed
+// snapshots of earlier live responses from data/snapshots/, labelled with their date in the UI.
+// `pnpm snapshot` (with a key, app running) refreshes them.
+export const hasCoinGeckoKey = () => !!process.env.COINGECKO_API_KEY;
+const SNAP_DIR = path.join(ROOT, "data/snapshots");
+export class NoKeyError extends Error {}
+
+function snapshot<T>(name: string): T {
+  const f = path.join(SNAP_DIR, `${name}.json`);
+  if (!/^[a-zA-Z0-9-]+$/.test(name) || !fs.existsSync(f)) {
+    throw new NoKeyError(`This server has no CoinGecko API key, and there is no cached snapshot for this request. Cached: ${snapshotList().join(", ") || "none"}. Add COINGECKO_API_KEY to .env to check any token.`);
+  }
+  return { ...JSON.parse(fs.readFileSync(f, "utf8")), cached: true } as T;
+}
+
+export function snapshotList(): string[] {
+  if (!fs.existsSync(SNAP_DIR)) return [];
+  return fs.readdirSync(SNAP_DIR).filter((f) => f.startsWith("token-")).map((f) => JSON.parse(fs.readFileSync(path.join(SNAP_DIR, f), "utf8")).coin?.symbol ?? f);
+}
+
 let cgClient: CoinGeckoClient | undefined;
 function cg() {
   cgClient ??= new CoinGeckoClient({ cacheDir: path.join(ROOT, "data/cache/raw") });
@@ -32,7 +53,8 @@ function cg() {
 
 let rvClient: Reverie | undefined;
 export function rv() {
-  const url = process.env.SOLANA_RPC_URL || "https://api.devnet.solana.com";
+  // Reads are light, so the public devnet RPC is the default (a fresh clone needs no RPC key). APP_RPC_URL overrides.
+  const url = process.env.APP_RPC_URL || "https://api.devnet.solana.com";
   if (/mainnet/i.test(url)) throw new Error("devnet only");
   rvClient ??= new Reverie(new Connection(url, "confirmed"));
   return rvClient;
@@ -66,6 +88,8 @@ export interface TokenCheck {
   previews: ProductPreview[];
   asOf: string;
   attribution: string;
+  /** True when served from a committed snapshot because the server has no CoinGecko key. */
+  cached?: boolean;
 }
 
 const checkCache = new Map<string, { at: number; v: TokenCheck }>();
@@ -73,6 +97,7 @@ const checkCache = new Map<string, { at: number; v: TokenCheck }>();
 /** Mint -> CoinGecko coin, eligibility and a 1-hour quote preview per product (demo preset). Cached 10 min. */
 export async function checkToken(mint: PublicKey): Promise<TokenCheck> {
   const key = mint.toBase58();
+  if (!hasCoinGeckoKey()) return snapshot<TokenCheck>(`token-${key}`);
   const hit = checkCache.get(key);
   if (hit && Date.now() - hit.at < 10 * 60_000) return hit.v;
   const coin = await coinByMint(cg(), key);
@@ -82,7 +107,7 @@ export async function checkToken(mint: PublicKey): Promise<TokenCheck> {
   const lot = 10 ** lotExp;
   let sigma: TokenCheck["sigma"] = null;
   const previews: ProductPreview[] = [];
-  if (hist.c.length > 200) {
+  if (hist.c.length >= 721) {
     sigma = pricingSigma(hist.c);
     const p = VAULT_PRESETS.demo;
     const spotMicro = Math.floor(coin.spotUsd * lot * 1e6);
@@ -116,6 +141,8 @@ export interface VaultView {
   live: boolean;
   paused: boolean;
   valueUsd: number;
+  /** Total shares, as a decimal string (bigint does not serialize). */
+  totalShares: string;
   series: SeriesView[];
 }
 
@@ -149,7 +176,7 @@ export async function vaultView(v: VaultInfo, withSeries = true): Promise<VaultV
   return {
     address: v.address.toBase58(), creator: v.creator.toBase58(), underlying: v.underlying.toBase58(), coinId: v.coinId, kind: v.kind,
     nonce: v.nonce, lotExp: v.lotExp, minOtmBps: v.minOtmBps, epoch: v.epoch, live: v.live, paused: v.paused,
-    valueUsd: valueMicro / 1e6, series: series.map((s) => seriesView(s, v.lotExp)),
+    valueUsd: valueMicro / 1e6, totalShares: v.totalShares.toString(), series: series.map((s) => seriesView(s, v.lotExp)),
   };
 }
 
@@ -173,14 +200,16 @@ export interface Comparison {
   curve: [number, number, number, number][];
   asOf: string;
   attribution: string;
+  cached?: boolean;
 }
 
 const cmpCache = new Map<string, { at: number; v: Comparison }>();
 export const isCoinId = (s: string | null): s is string => !!s && /^[a-z0-9-]{1,64}$/.test(s);
 
-/** 30 hourly series back-tested on CoinGecko hourly candles (61 days fetched: 31 warm up the vol). Cached 1 h. */
+/** 744 hourly series (31 days) back-tested on CoinGecko hourly candles (61 days fetched: 31 warm up the vol). Cached 1 h. */
 export async function comparison(coinId: string, otmBps: number): Promise<Comparison> {
   const key = `${coinId}:${otmBps}`;
+  if (!hasCoinGeckoKey()) return snapshot<Comparison>(`compare-${coinId}-${otmBps}`);
   const hit = cmpCache.get(key);
   if (hit && Date.now() - hit.at < 3600_000) return hit.v;
   const now = Math.floor(Date.now() / 1000 / 3600) * 3600;
