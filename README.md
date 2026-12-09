@@ -5,8 +5,9 @@
 Reverie is **permissionless** options infrastructure on Solana. Anyone picks a token by its mint
 address, chooses a product and a risk preset, and gets a vault. Depositors put USDC in, and it earns
 interest in Jupiter Lend. Every epoch, the vault sells one cash-settled option series on that token,
-priced from CoinGecko data. It's an automated alternative to a limit order: you earn a premium to
-wait for your price, instead of earning nothing.
+priced from CoinGecko data. It's an alternative to a resting limit order: a limit order earns nothing while it waits; the vault
+can earn premium, but pays out in cash when the price ends below the strike and never buys the token.
+Our backtest shows when it does worse than the limit order (see the vault page and `docs/PUT-VS-LIMIT.md`).
 
 > Devnet only. A hackathon build for *Long Tail: a CoinGecko API Hackathon on Solana*.
 > Buyers on devnet are our own bot, labelled **simulated buyer**. No yield figure here comes from
@@ -89,24 +90,69 @@ minutes after the hour, so the keeper retries settle every minute.
 
 ## Run it
 
+Needs Node 22+ and pnpm. Everything is devnet; nothing costs real money.
+
+### 1. The app (no keys needed)
+
 ```bash
 pnpm install
-pnpm test:program          # LiteSVM tests against the real Jupiter Lend programs (pnpm build:program && pnpm fixtures first)
-pnpm --filter @reverie/core test
+cp .env.example .env       # optional: add COINGECKO_API_KEY to check any token live
+pnpm app                   # http://localhost:3000
+```
 
-# devnet (needs keys/ and COINGECKO_API_KEY in .env; the key stays server-side)
+| Page | What it shows |
+|---|---|
+| `/` | what Reverie is, and how the vaults work |
+| `/create` | paste a mint, see CoinGecko's checks and a quote, then sign one transaction with a devnet wallet to launch a vault, and deposit |
+| `/vaults` | every vault on the devnet program, read live |
+| `/vaults/<address>` | series history, deposit and withdraw, the keeper's decision log, and the put vault vs limit order backtest |
+| `/docs` | how it works, the SDK and the trust assumptions |
+
+Without `COINGECKO_API_KEY`, `/create` (for MET, JUP, BONK and FWOG) and the backtest panel serve the
+committed snapshots in `data/snapshots/`, labelled as cached with their date. Vault data always comes
+live from devnet. To sign in the browser, use a wallet set to devnet, with devnet SOL
+(faucet.solana.com) and devnet USDC (faucet.circle.com, mint `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`).
+
+### 2. The SDK
+
+`@reverie/sdk` builds the instructions; your wallet signs. It holds no keys and calls no CoinGecko endpoint.
+
+```ts
+import { Reverie } from "@reverie/sdk";
+
+const rv = new Reverie(connection);   // devnet
+const { ix, vault } = await rv.createVaultIx({ creator, mint, coinId: "meteora", spotUsd: 0.16, kind: "put" });
+await wallet.sendTransaction(rv.tx([ix], creator), connection);
+await wallet.sendTransaction(rv.tx([await rv.depositIx({ user: creator, vault, usdc: 5 })], creator), connection);
+```
+
+### 3. CLI and keeper (need `COINGECKO_API_KEY` and devnet keypairs in `keys/`)
+
+```bash
 pnpm vault create METvsvVRapdj9cFLzq4Tr43xK4tAjQfwX76z3n6mWQL put demo   # a Meteora (MET) put vault
 pnpm vault list                                                          # every vault, and whether the keeper runs it
 pnpm vault deposit <vault> 5
 pnpm keeper                                                              # opens, (bot buys), settles, every vault
+pnpm snapshot http://localhost:3000                                      # refresh data/snapshots/ from a keyed app
+```
+
+### 4. Tests
+
+```bash
+pnpm --filter @reverie/core test   # pricing, vol, eligibility, CoinGecko client, vault-vs-limit backtest
+pnpm test:program                  # LiteSVM tests against the real Jupiter Lend programs (pnpm build:program && pnpm fixtures first)
 ```
 
 ## Layout
 
 ```
 programs/reverie_vault   Anchor program: permissionless vaults, shares, series, settle, Jupiter Lend CPI
-packages/core            pricing (Black-Scholes, realised vol), CoinGecko client, screener, vault policy
+packages/core            pricing (Black-Scholes, realised vol), CoinGecko client, eligibility, backtests
+packages/sdk             @reverie/sdk: instruction builders and reads; the caller signs
+app/                     Next.js app: landing, docs, create flow, vault pages (CoinGecko key server-side only)
 keeper/                  the protocol keeper and the simulated buyer
-scripts/                 vault CLI, devnet setup, fixtures, research scripts
+scripts/                 vault CLI, snapshots, devnet setup, fixtures, research scripts
+idls/                    the program's IDL, used by the SDK
+data/                    devnet record (devnet.json, keeper-log.jsonl) and keyless snapshots
 tests/program            LiteSVM tests
 ```

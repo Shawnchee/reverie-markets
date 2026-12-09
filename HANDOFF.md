@@ -1,5 +1,10 @@
 # Agent handoff: Reverie Markets
 
+> **Historical planning document (2–3 Dec 2026), kept for the record.** Where it differs from `README.md`,
+> the README is current. Since this was written: vaults became permissionless (any token, by mint);
+> Pyth was dropped, so CoinGecko is the only price source for pricing and settlement; the keeper is the
+> protocol's, never the vault creator's; and the app ships `/create`, `/vaults` and an SDK (`packages/sdk`).
+
 You are picking up a solo hackathon build. Read this, then `PRD.md` (the source of truth for scope). Today is 2 or 3 Dec 2026. Hard deadline 15 Dec 2026, 23:59 UTC; target submission by midday 15 Dec.
 
 ## 1. What we're building (30 seconds)

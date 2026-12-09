@@ -1,6 +1,6 @@
 # Weekly cash-secured put vs plain limit order (illustrative)
 
-**Result: a limit order earns 0% while it waits; the put earns premium + Lend (+44% to +176% a year, gross). Both lose the same amount when the price ends below the strike. The put gives up one thing: the rebound when price dips and recovers. Net of that, the put beats the limit order on all four tokens at the full model premium (1.0×: +2.7% to +25.3% a year), and loses on all four at 0.75×.**
+**Result: it depends entirely on what buyers would pay. With buyers paying our full model premium (1.0×), the put came out ahead of the limit order on all four tokens, by +2.7% to +25.3% a year. At 0.75× of the model premium it came out behind on all four. Nobody has paid these premiums: these tokens have no options market, so the premium is modelled.** Both lose the same price drop when the price ends below the strike; the put gives up the rebound when the price dips to the strike and recovers. Gross premium plus Lend income, before those losses, was +44% to +176% a year; that is not a return.
 
 *Correction (2 Dec): an earlier version of this page said the put won at 1.0× only on JUP and BONK. That was wrong; it wins on all four.*
 
