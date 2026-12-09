@@ -11,7 +11,8 @@
     "fetch:pools": "tsx src/fetch-cg.ts",
     "screen": "tsx src/screen.ts",
     "fixtures": "tsx src/dump-lend-fixtures.ts",
-    "vault": "tsx src/vault-cli.ts"
+    "vault": "tsx src/vault-cli.ts",
+    "snapshot": "tsx src/snapshot-app.ts"
   },
   "dependencies": {
     "@anchor-lang/core": "1.2.1",
