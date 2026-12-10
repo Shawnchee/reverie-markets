@@ -1,8 +1,8 @@
 // Refresh the keyless fallback in data/snapshots/ from a running app that has a CoinGecko key.
 //   pnpm app            (in another terminal, with COINGECKO_API_KEY in .env)
 //   pnpm snapshot [http://localhost:3000]
-// Writes token checks for the create page's example mints and the vault-vs-limit comparison for every
-// put vault. The files hold CoinGecko-derived data only (no keys); the app labels them as cached.
+// Writes token checks for the create page's example mints, the price chart for every vault with series,
+// and the vault-vs-limit comparison for every put vault. The files hold CoinGecko-derived data only (no keys); the app labels them as cached.
 import fs from "node:fs";
 import path from "node:path";
 
@@ -31,7 +31,8 @@ const write = (name: string, v: unknown) => {
 for (const m of MINTS) write(`token-${m}`, await get(`/api/token?mint=${m}`));
 const { vaults } = await get("/api/vaults");
 const seen = new Set<string>();
-for (const v of vaults as { coinId: string; kind: string; minOtmBps: number }[]) {
+for (const v of vaults as { address: string; coinId: string; kind: string; minOtmBps: number; series: unknown[] }[]) {
+  if (v.series.length) write(`chart-${v.address}`, await get(`/api/chart?vault=${v.address}`));
   const k = `${v.coinId}-${v.minOtmBps}`;
   if (v.kind !== "put" || seen.has(k)) continue;
   seen.add(k);

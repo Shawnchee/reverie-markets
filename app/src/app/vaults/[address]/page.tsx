@@ -2,7 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Shell } from "@/components/shell";
 import { explorerAddr } from "@/components/brand";
-import { keeperLog, parseMint, rv, vaultView, type VaultView } from "@/lib/server";
+import { keeperLog, parseMint, priceChart, rv, vaultView, type PriceChart as ChartData, type VaultView } from "@/lib/server";
+import { PriceChart } from "@/components/price-chart";
 import { PRODUCT_NAME, money, outcome } from "@/lib/format";
 import { LimitComparison } from "@/components/limit-comparison";
 import { VaultActions } from "@/components/vault-actions";
@@ -18,6 +19,8 @@ export default async function VaultPage({ params }: { params: Promise<{ address:
   let v: VaultView;
   try { v = await vaultView(await rv().vault(addr)); } catch { notFound(); }
   const log = keeperLog(v.address);
+  let chart: ChartData | null = null;
+  try { chart = await priceChart(v); } catch (e) { console.error("price chart failed:", e instanceof Error ? e.message : "unknown error"); }
   const o = outcome(v);
   const lot = 10 ** v.lotExp;
 
@@ -38,6 +41,8 @@ export default async function VaultPage({ params }: { params: Promise<{ address:
         <Card k="Paid to buyers" v={money(o.paidOut)} />
       </dl>
       <p className="mt-2 text-xs text-black/45">Devnet. Buyers are our bot (simulated); see the Sold column. Amounts are cents: this proves the mechanism, not returns.</p>
+
+      {chart && <PriceChart d={chart} />}
 
       <VaultActions vault={v.address} live={v.live} totalShares={v.totalShares} valueUsd={v.valueUsd} />
 

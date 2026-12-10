@@ -229,3 +229,46 @@ export async function comparison(coinId: string, otmBps: number): Promise<Compar
   cmpCache.set(key, { at: Date.now(), v });
   return v;
 }
+
+// ---------------------------------------------------------------- price chart (vault page)
+
+export interface PriceChart {
+  coinId: string;
+  /** Raw CoinGecko hourly points [unix s, USD]. */
+  points: [number, number][];
+  series: { epoch: number; start: number; expiry: number; k1: number; k2: number; settled: boolean; settlePrice: number; paid: boolean }[];
+  asOf: string;
+  attribution: string;
+  cached?: boolean;
+}
+
+const chartCache = new Map<string, { at: number; v: PriceChart }>();
+
+/** CoinGecko hourly price around the vault's latest run of series (up to 36 h), with each strike and settle. */
+export async function priceChart(v: VaultView): Promise<PriceChart | null> {
+  if (v.series.length === 0) return null;
+  if (!hasCoinGeckoKey()) return snapshot<PriceChart>(`chart-${v.address}`);
+  const hit = chartCache.get(v.address);
+  if (hit && Date.now() - hit.at < 10 * 60_000) return hit.v;
+  const last = Math.max(...v.series.map((s) => s.expiry));
+  const recent = v.series.filter((s) => s.expiry >= last - 36 * 3600);
+  const now = Math.floor(Date.now() / 1000);
+  const from = Math.min(...recent.map((s) => s.expiry)) - 12 * 3600;
+  const to = Math.min(now, last + 2 * 3600);
+  const r = await cg().get<{ prices: [number, number][] }>(
+    `/coins/${v.coinId}/market_chart/range`,
+    { vs_currency: "usd", from, to, interval: "hourly" },
+    { ttlMs: to < now - 3600 ? Infinity : 0 },
+  );
+  const out: PriceChart = {
+    coinId: v.coinId,
+    points: r.data.prices.map(([ms, p]) => [Math.floor(ms / 1000), p] as [number, number]).filter(([t, p]) => p > 0 && t >= from && t <= to),
+    series: recent.map((s) => ({
+      epoch: s.epoch, start: s.expiry - 3600, expiry: s.expiry, k1: s.k1, k2: s.k2, settled: s.settled, settlePrice: s.settlePrice, paid: s.payoutPerContract > 0,
+    })),
+    asOf: r.fetchedAt,
+    attribution: ATTRIBUTION,
+  };
+  chartCache.set(v.address, { at: Date.now(), v: out });
+  return out;
+}
