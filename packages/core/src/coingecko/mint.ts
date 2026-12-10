@@ -37,6 +37,6 @@ export async function hourlyHistory(cg: CoinGeckoClient, coinId: string, now = M
   return { t: s.t, c: s.c, days, asOf: s.fetchedTo };
 }
 
-export function eligibilityOf(info: CoinInfo, historyDays: number): Eligibility {
-  return checkEligibility({ coinId: info.coinId, marketCapUsd: info.marketCapUsd, volume24hUsd: info.volume24hUsd, historyDays });
+export function eligibilityOf(info: CoinInfo, historyDays: number, poolReserveUsd?: number | null): Eligibility {
+  return checkEligibility({ coinId: info.coinId, marketCapUsd: info.marketCapUsd, volume24hUsd: info.volume24hUsd, historyDays, poolReserveUsd });
 }

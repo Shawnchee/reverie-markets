@@ -209,7 +209,7 @@ export function screen(input: ScreenInput, policy = SCREEN_POLICY): ScreenResult
   const top10 = info?.holders?.distribution_percentage?.top_10;
   if (top10) add({ id: "holders", label: "Top 10 holders", measured: `${Number(top10).toFixed(1)}%`, status: "info", note: "includes exchanges and treasuries; shown, not used to gate" });
   if (depth.volumeWithoutDepthUsd > 0) add({ id: "noDepthVolume", label: "24h volume on venues with no depth", measured: usd(depth.volumeWithoutDepthUsd), status: "info", note: "not counted in depth" });
-  if (input.onchain) add({ id: "onchain", label: "On-chain pool reserves (top 20 pools)", measured: usd(input.onchain.reserveUsd), status: "info", note: "sums both sides of every pool, including pairs with other tokens; context only" });
+  if (input.onchain) add({ id: "onchain", label: "On-chain pool reserves (top 20 pools)", measured: usd(input.onchain.reserveUsd), status: "info", note: "sums both sides of every pool, including pairs with other tokens; the vault liquidity rule (vaults.ts) counts only USDC/USDT/SOL pairs" });
 
   // A hard-rule "unknown" (authority, honeypot) blocks too: we do not pass what we cannot check.
   const hard = new Set(["mintAuthority", "freezeAuthority", "pythFeed", "history", "coverage", "session", "size", "honeypot"]);

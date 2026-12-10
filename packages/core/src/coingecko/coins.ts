@@ -190,16 +190,50 @@ export function summariseDepth(tickers: Ticker[], fetchedAt: string): DepthSumma
 export interface OnchainLiquidity {
   pools: number;
   reserveUsd: number;
+  /** Reserves (both sides, USD) of distinct pools pairing the token with USDC, USDT or wSOL: the liquidity rule's input. */
+  countedReserveUsd: number;
+  countedPools: number;
   volumeUsd24h: number;
   top: { name: string; dex: string; reserveUsd: number; volumeUsd24h: number }[];
   fetchedAt: string;
 }
 
-type PoolsResponse = { data: { attributes: { name: string; reserve_in_usd: string; volume_usd: { h24: string } }; relationships?: { dex?: { data?: { id: string } } } }[] };
+type TokenRef = { data?: { id: string } };
+export type PoolsResponse = {
+  data: {
+    attributes: { name: string; address?: string; reserve_in_usd: string; volume_usd: { h24: string } };
+    relationships?: { dex?: TokenRef; base_token?: TokenRef; quote_token?: TokenRef };
+  }[];
+};
 
-/** Top on-chain pools for a Solana token (first page, up to 20 pools). */
-export async function fetchOnchainLiquidity(cg: CoinGeckoClient, mint: string): Promise<OnchainLiquidity> {
-  const r = await cg.get<PoolsResponse>(`/onchain/networks/solana/tokens/${mint}/pools`, { page: 1 });
+/** Quote tokens whose pools count toward the liquidity rule (Solana mainnet mints). */
+export const POOL_QUOTE_MINTS: Record<string, string> = {
+  EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: "USDC",
+  Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB: "USDT",
+  So11111111111111111111111111111111111111112: "SOL",
+};
+
+/** Sum of reserve_in_usd (both sides) over distinct pools that pair `mint` with USDC, USDT or wSOL. Pure. */
+export function summarisePools(r: PoolsResponse, mint: string): { countedReserveUsd: number; countedPools: number } {
+  const seen = new Set<string>();
+  let countedReserveUsd = 0;
+  for (const p of r.data ?? []) {
+    const ids = [p.relationships?.base_token?.data?.id, p.relationships?.quote_token?.data?.id].map((id) => id?.replace(/^solana_/, ""));
+    if (!ids.includes(mint)) continue;
+    const other = ids[0] === mint ? ids[1] : ids[0];
+    if (!other || !POOL_QUOTE_MINTS[other]) continue;
+    const key = p.attributes.address ?? p.attributes.name;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const r = Number(p.attributes.reserve_in_usd);
+    countedReserveUsd += Number.isFinite(r) && r > 0 ? r : 0;
+  }
+  return { countedReserveUsd, countedPools: seen.size };
+}
+
+/** Top on-chain pools for a Solana token (first page, up to 20 pools). `ttlMs` reuses a disk copy that young. */
+export async function fetchOnchainLiquidity(cg: CoinGeckoClient, mint: string, ttlMs = 0): Promise<OnchainLiquidity> {
+  const r = await cg.get<PoolsResponse>(`/onchain/networks/solana/tokens/${mint}/pools`, { page: 1 }, { ttlMs });
   const top = r.data.data.map((p) => ({
     name: p.attributes.name,
     dex: p.relationships?.dex?.data?.id ?? "?",
@@ -209,6 +243,7 @@ export async function fetchOnchainLiquidity(cg: CoinGeckoClient, mint: string): 
   return {
     pools: top.length,
     reserveUsd: top.reduce((s, p) => s + p.reserveUsd, 0),
+    ...summarisePools(r.data, mint),
     volumeUsd24h: top.reduce((s, p) => s + p.volumeUsd24h, 0),
     top: top.slice(0, 5),
     fetchedAt: r.fetchedAt,

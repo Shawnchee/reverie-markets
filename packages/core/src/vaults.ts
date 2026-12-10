@@ -13,6 +13,17 @@ export const ELIGIBILITY_POLICY = {
   minVolume24hUsd: 1_000_000,
   /** Enough hourly history for RV30 (the volatility input to the ask). */
   minHistoryDays: 30,
+  /**
+   * Solana DEX pool liquidity (CoinGecko on-chain API): reserves, both sides, of pools pairing the token
+   * with USDC, USDT or wSOL. Settlement uses CoinGecko's aggregate price, so pool reserves are a proxy for
+   * how costly that price is to push, not the exact cost. Our policy choice, not derived.
+   */
+  minPoolReserveUsd: 250_000,
+  /**
+   * Each series' notional is capped at this fraction of those reserves. A ±2% move in a constant-product
+   * pool takes about 0.5% of its reserves; we allow 5% of that (0.025%). Our policy choice.
+   */
+  poolNotionalFraction: 0.00025,
   /** The protocol keeper runs at most this many vaults (its SOL pays series rent). */
   maxVaultsServed: 10,
 } as const;
@@ -22,6 +33,8 @@ export interface EligibilityInput {
   marketCapUsd: number | null;
   volume24hUsd: number | null;
   historyDays: number;
+  /** Counted DEX pool reserves (USD). undefined: rule not checked (backward compatible); null: unknown, fails. */
+  poolReserveUsd?: number | null;
 }
 
 export interface EligibilityCheck {
@@ -48,6 +61,13 @@ export function checkEligibility(i: EligibilityInput, policy = ELIGIBILITY_POLIC
     { id: "volume", label: "24h volume", measured: i.volume24hUsd == null ? "unknown" : usd(vol), threshold: `≥ ${usd(policy.minVolume24hUsd)}`, pass: vol >= policy.minVolume24hUsd },
     { id: "history", label: "Hourly price history", measured: `${Math.floor(i.historyDays)} days`, threshold: `≥ ${policy.minHistoryDays} days`, pass: i.historyDays >= policy.minHistoryDays },
   ];
+  if (i.poolReserveUsd !== undefined) {
+    const r = i.poolReserveUsd;
+    checks.push({
+      id: "poolLiquidity", label: "Solana DEX pool liquidity (USDC/USDT/SOL pools, both sides)",
+      measured: r == null ? "unknown" : usd(r), threshold: `≥ ${usd(policy.minPoolReserveUsd)}`, pass: r != null && r >= policy.minPoolReserveUsd,
+    });
+  }
   const failReasons = checks.filter((c) => !c.pass).map((c) => `${c.label} ${c.measured} (needs ${c.threshold})`);
   return { eligible: failReasons.length === 0, checks, failReasons };
 }
@@ -103,3 +123,12 @@ export function capacity(kind: ProductKind, valueMicro: number, k1: number, k2: 
   const atRisk = kind === "put" ? valueMicro : Math.floor((valueMicro * spreadCapBps) / 10_000);
   return Math.floor(atRisk / c);
 }
+
+/** Max contracts per series from pool liquidity: floor(fraction × reserves / USD value of one contract). */
+export function poolCapQty(poolReserveUsd: number, contractValueUsd: number, policy = ELIGIBILITY_POLICY): number {
+  if (!(poolReserveUsd > 0) || !(contractValueUsd > 0)) return 0;
+  return Math.floor((policy.poolNotionalFraction * poolReserveUsd) / contractValueUsd);
+}
+
+/** Max notional (USD) per series that pool liquidity allows. */
+export const poolMaxNotionalUsd = (poolReserveUsd: number, policy = ELIGIBILITY_POLICY) => Math.max(0, poolReserveUsd) * policy.poolNotionalFraction;
