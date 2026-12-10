@@ -13,7 +13,9 @@
 //   3. expired     -> the keeper posts the CoinGecko hourly price for the expiry hour, retrying every
 //                     tick until CoinGecko publishes it (seen ~32 min late)
 // It refuses a vault whose stored CoinGecko id does not match CoinGecko's lookup of its mint, whose
-// lot size is off, or whose token fails the eligibility policy (packages/core/src/vaults.ts).
+// lot size is off, or whose token fails the eligibility policy (packages/core/src/vaults.ts), which
+// includes Solana DEX pool liquidity from CoinGecko's on-chain API. Each series is also capped at a
+// small fraction of that pool liquidity (maxQty = min(vault capacity, pool cap)).
 // Fallback policy: if the expiry-hour price never appears, settlement waits for a person (the admin
 // can replace the keeper); a missed settle blocks withdrawals until then. Stated in the README.
 // Every decision is appended to data/keeper-log.jsonl (devnet runs only).
@@ -86,7 +88,8 @@ async function tickVault(ref: VaultRef) {
       decide(ref, "keeper.open", {
         epoch: o.epoch, spotCoinGecko: usd(o.spot), strike: usd(o.k1), strike2: o.k2 ? usd(o.k2) : undefined, contract: `${o.lot} tokens`,
         expiry: new Date(o.expiry * 1000).toISOString(), ask: usd(o.ask), modelPremium: usd(o.model), floor: usd(o.floor), floorBinds: o.ask > o.model,
-        sigma: +o.sigma.toFixed(4), probItm: +o.probItm.toFixed(4), maxQty: o.maxQty, sig: o.sig,
+        sigma: +o.sigma.toFixed(4), probItm: +o.probItm.toFixed(4), maxQty: o.maxQty,
+        capacityQty: o.capacityQty, poolCapQty: o.poolCapQty, poolReserveUsd: Math.round(o.poolReserveUsd), capBinds: o.capBinds, sig: o.sig,
       });
     } catch (e) { failed(ref, "keeper.open", e); }
     return;

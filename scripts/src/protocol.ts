@@ -14,7 +14,7 @@ import {
   PRODUCTS, PROGRAM_ID, Reverie, USDC_DEVNET, ata, configPda, positionPda, seriesPda, sharesPda, vaultPda, usd,
 } from "@reverie/sdk";
 import {
-  ATTRIBUTION, CoinGeckoClient, VAULT_PRESETS, capacity, coinByMint as cgCoinByMint, eligibilityOf, fetchSimplePrices, hourlyHistory,
+  ATTRIBUTION, CoinGeckoClient, VAULT_PRESETS, capacity, coinByMint as cgCoinByMint, eligibilityOf, fetchOnchainLiquidity, fetchSimplePrices, hourlyHistory, poolCapQty,
   type CoinInfo,
   lotExpFor, pricingSigma, quoteSeries, seriesStrikes, type Eligibility, type PresetName, type ProductKind, type Series,
 } from "@reverie/core";
@@ -113,8 +113,35 @@ export async function hourlyCloses(coinId: string) {
   return v;
 }
 
-export async function eligibility(info: CoinInfo): Promise<Eligibility> {
-  return eligibilityOf(info, (await hourlyCloses(info.coinId)).days);
+const poolCache = new Map<string, { at: number; reserveUsd: number | null; pools: number; asOf: string | null }>();
+/**
+ * Counted Solana DEX pool reserves for a mint (CoinGecko on-chain API), cached 1 hour. Fails closed: if the
+ * endpoint errors, a disk copy under 24 h old is used, otherwise null, which the liquidity rule refuses.
+ */
+export async function poolLiquidity(mint: PublicKey) {
+  const k = mint.toBase58();
+  const hit = poolCache.get(k);
+  // A failed lookup is retried after 5 minutes, a good one after an hour.
+  if (hit && Date.now() - hit.at < (hit.reserveUsd == null ? 5 * 60 : H) * 1000) return hit;
+  let v: { at: number; reserveUsd: number | null; pools: number; asOf: string | null };
+  try {
+    const l = await fetchOnchainLiquidity(cg(), k);
+    v = { at: Date.now(), reserveUsd: l.countedReserveUsd, pools: l.countedPools, asOf: l.fetchedAt };
+  } catch {
+    try {
+      const l = await fetchOnchainLiquidity(cg(), k, 86_400_000);
+      v = { at: Date.now(), reserveUsd: l.countedReserveUsd, pools: l.countedPools, asOf: l.fetchedAt };
+    } catch {
+      v = { at: Date.now(), reserveUsd: null, pools: 0, asOf: null };
+    }
+  }
+  poolCache.set(k, v);
+  return v;
+}
+
+export async function eligibility(info: CoinInfo, mint: PublicKey): Promise<Eligibility> {
+  const [closes, pool] = await Promise.all([hourlyCloses(info.coinId), poolLiquidity(mint)]);
+  return eligibilityOf(info, closes.days, pool.reserveUsd);
 }
 
 /**
@@ -127,7 +154,7 @@ export async function keeperRefusal(ref: VaultRef): Promise<string | null> {
   if (info.coinId !== ref.coinId) return `vault says coin "${ref.coinId}" but CoinGecko maps the mint to "${info.coinId}"`;
   const want = lotExpFor(info.spotUsd);
   if (Math.abs(want - ref.v.lotExp) > 1) return `lot_exp ${ref.v.lotExp} is far from ${want} for a $${info.spotUsd} token`;
-  const el = await eligibility(info);
+  const el = await eligibility(info, ref.underlying);
   if (!el.eligible) return `not eligible: ${el.failReasons.join("; ")}`;
   return null;
 }
@@ -147,7 +174,7 @@ async function lendAccounts() {
 /** Permissionless: `creator` makes a vault on `mint`. Refuses tokens the keeper would not run. */
 export async function createVault(mint: PublicKey, kind: ProductKind, preset: PresetName, creator: Keypair, nonce = 0, force = false) {
   const info = await coinByMint(mint);
-  const el = await eligibility(info);
+  const el = await eligibility(info, mint);
   console.log(`  ${info.name} (${info.symbol}) -> CoinGecko "${info.coinId}", spot $${info.spotUsd} (${ATTRIBUTION})`);
   for (const c of el.checks) console.log(`  ${c.pass ? "pass" : "FAIL"}  ${c.label}: ${c.measured} (${c.threshold})`);
   if (!el.eligible && !force) throw new Error(`the protocol keeper will not run this token: ${el.failReasons.join("; ")}`);
@@ -205,12 +232,18 @@ export async function open(ref: VaultRef) {
 
   const { m } = await lendAccounts();
   const value = Math.floor(Number(v.fBalance) * Number(m.tokenExchangePrice) / 1e12);
-  const maxQty = capacity(ref.kind, value, k1, k2, v.spreadCapBps);
-  if (maxQty < 1) throw new Error(`vault value ${usd(value)} covers no contract (collateral ${usd(collateral)}); needs deposits`);
+  const capacityQty = capacity(ref.kind, value, k1, k2, v.spreadCapBps);
+  if (capacityQty < 1) throw new Error(`vault value ${usd(value)} covers no contract (collateral ${usd(collateral)}); needs deposits`);
+  // Liquidity cap: a series' notional (spot × contracts) stays under a small fraction of DEX pool reserves.
+  const pool = await poolLiquidity(ref.underlying);
+  if (pool.reserveUsd == null) throw new Error("CoinGecko on-chain pool liquidity unavailable; refusing to open (fails closed)");
+  const poolCap = poolCapQty(pool.reserveUsd, spotMicro / 1e6);
+  if (poolCap < 1) throw new Error(`pool liquidity $${Math.round(pool.reserveUsd)} allows no contract`);
+  const maxQty = Math.min(capacityQty, poolCap);
   const vi = await rv.vault(ref.address);
   const sig = await run([await rv.openSeriesIx({ keeper: keeper.publicKey, vault: vi, spot: spotMicro, k1, k2, expiry, ask, maxQty })], keeper);
   record(`open.${ref.coinId}.${v.epoch}`, sig);
-  return { sig, epoch: Number(v.epoch), spot: spotMicro, k1, k2, expiry, ask, model: modelMicro, floor: floorMicro, sigma, maxQty, probItm: q.probPayout, lot, volAsOf: asOf, spotAgeS: ageS };
+  return { sig, epoch: Number(v.epoch), spot: spotMicro, k1, k2, expiry, ask, model: modelMicro, floor: floorMicro, sigma, maxQty, capacityQty, poolCapQty: poolCap, poolReserveUsd: pool.reserveUsd, capBinds: poolCap < capacityQty, probItm: q.probPayout, lot, volAsOf: asOf, spotAgeS: ageS };
 }
 
 /** Protocol keeper posts the CoinGecko hourly price at expiry. Throws NotYet until it exists. */
