@@ -56,7 +56,11 @@
     "buy.jupiter-exchange-solana.3": "36TNtBBuqKvz3SY96u7B9yThAYYQWRqERR1hbhWJnKuFAgnqpvXg1pJXnwhrkZmfMErHceJTy15T2TsgdBBBGJc1",
     "buy.meteora.3": "3pwYeE9pYrcqtQEbWjmXGXwNznyKZJMa3dtrAiHrg236DLK22Etc5UGT73ijpWs6yCigka9AeK2N6VDNR6r72EN4",
     "settle.jupiter-exchange-solana.3": "5i8CF4j4sWRukEJbWvKXFbg3TEWWcjrgH7P5cdNSg27FPW8JXboVF97HABaM2LEhnaHnCfMSQVuJJdxDiKi1uUoF",
-    "settle.meteora.3": "43nTMQhQY71EocvHc6aZKZPjxsVFq8n5WNNki83SXoppywqcDjufWgbvDbAmrVW43EMfGQDRhRQmRF59kQpkxaxE"
+    "settle.meteora.3": "43nTMQhQY71EocvHc6aZKZPjxsVFq8n5WNNki83SXoppywqcDjufWgbvDbAmrVW43EMfGQDRhRQmRF59kQpkxaxE",
+    "open.jupiter-exchange-solana.4": "44kzpWnmBVyQrjkXdBSsncZ53eBiMKfAtptKQyTMEHvbqjdsMfuZ3L1cUA56sDMmHFFem2EU5yu2NTpuRYvGf8FT",
+    "open.meteora.4": "55q1w8fCrHUpzmS6JV2inEwNWwtCg1A9mGcDeVCTLVKnpha7dohVXRC7WJuiWqi6X3iLM6GxAhUWo1qZ7pRQfmk2",
+    "buy.jupiter-exchange-solana.4": "52ZMeipbDYi7quAav2CGzkJF56gNRnWY8vbJLnmv98eb3fDuGvyGoyVxck53MTh5bNe3cdk6BfpMCyp6UdocjffJ",
+    "buy.meteora.4": "4H4JmY5LS3es2oKnMkjmpt4BFfg5XLwedRZEdYwYvrqfAmEdnTazvQfibjAQwF3az1XRoVHsQ42gW8kwzmQJSxZo"
   },
   "lbPair": "8ZHZ7fJQPdBKxS5tkjkTqDR91qs32zK1oDS6SCtMfrkQ",
   "binStep": 80,
