@@ -184,7 +184,7 @@ pnpm vault deposit <vault> 5`}</Pre>
           />
           <P>
             <strong>Eligibility</strong> (off-chain; our policy, in <Code>packages/core/src/vaults.ts</Code>): market
-            cap ≥ $10M, 24h volume ≥ $1M, and at least 30 days of hourly CoinGecko history. The CLI refuses an
+            cap ≥ $10M, 24h volume ≥ $1M, at least 30 days of hourly CoinGecko history, and at least $250k of Solana DEX pool liquidity (USDC/USDT/SOL pools, both sides, from CoinGecko&apos;s on-chain API). Each series is also capped at 0.025% of that liquidity in notional. The CLI refuses an
             ineligible token. For example, FWOG, at a $2.7M market cap, was refused on 3 Dec. The program itself
             accepts any mint; the keeper won&apos;t run an ineligible vault.
           </P>
@@ -264,6 +264,7 @@ await rv.withdrawIx({ user: wallet.publicKey, vault }); // all your shares, betw
               ["Spot at open (refused if more than 5 min old)", <Code key="b">/simple/price</Code>],
               ["Volatility (31 days hourly)", <Code key="c">/coins/{"{id}"}/market_chart/range</Code>],
               ["Settlement (the expiry-hour point)", <Code key="d">/coins/{"{id}"}/market_chart/range</Code>],
+              ["DEX pool liquidity (eligibility, series size cap)", <Code key="e">/onchain/networks/solana/tokens/{"{mint}"}/pools</Code>],
             ]}
           />
           <P>The key stays server-side, sent in the <Code>x-cg-pro-api-key</Code> header. Each settled series stores the coin id and the expiry hour, so anyone can re-fetch the price and check what the keeper posted.</P>

@@ -5,7 +5,7 @@ import path from "node:path";
 import { Connection, PublicKey } from "@solana/web3.js";
 import {
   ATTRIBUTION, CoinGeckoClient, VAULT_PRESETS, coinByMint, eligibilityOf, hourlyHistory, lotExpFor, pricingSigma,
-  quoteSeries, seriesStrikes, collateralPerContract, fetchHourlyOhlc, vsLimit, VS_LIMIT_DEFAULTS,
+  quoteSeries, seriesStrikes, collateralPerContract, fetchHourlyOhlc, fetchOnchainLiquidity, poolCapQty, poolMaxNotionalUsd, vsLimit, VS_LIMIT_DEFAULTS,
   type CoinInfo, type Eligibility, type ProductKind, type VsLimitSummary,
 } from "@reverie/core";
 import { Reverie, type SeriesInfo, type VaultInfo } from "@reverie/sdk";
@@ -86,6 +86,8 @@ export interface TokenCheck {
   lotExp: number;
   sigma: { rv7: number; rv30: number; sigma: number; source: string } | null;
   previews: ProductPreview[];
+  /** Solana DEX pool liquidity (CoinGecko on-chain API) behind the liquidity rule and the series size cap. */
+  pool: { countedReserveUsd: number; countedPools: number; maxNotionalUsd: number; maxContracts: number; fetchedAt: string } | null;
   asOf: string;
   attribution: string;
   /** True when served from a committed snapshot because the server has no CoinGecko key. */
@@ -101,10 +103,17 @@ export async function checkToken(mint: PublicKey): Promise<TokenCheck> {
   const hit = checkCache.get(key);
   if (hit && Date.now() - hit.at < 10 * 60_000) return hit.v;
   const coin = await coinByMint(cg(), key);
-  const hist = await hourlyHistory(cg(), coin.coinId);
-  const eligibility = eligibilityOf(coin, hist.days);
+  const [hist, liq] = await Promise.all([
+    hourlyHistory(cg(), coin.coinId),
+    fetchOnchainLiquidity(cg(), key).catch(() => fetchOnchainLiquidity(cg(), key, 86_400_000)).catch(() => null), // fails closed: null refuses
+  ]);
+  const eligibility = eligibilityOf(coin, hist.days, liq ? liq.countedReserveUsd : null);
   const lotExp = lotExpFor(coin.spotUsd);
   const lot = 10 ** lotExp;
+  const pool = liq && {
+    countedReserveUsd: liq.countedReserveUsd, countedPools: liq.countedPools, maxNotionalUsd: poolMaxNotionalUsd(liq.countedReserveUsd),
+    maxContracts: poolCapQty(liq.countedReserveUsd, coin.spotUsd * lot), fetchedAt: liq.fetchedAt,
+  };
   let sigma: TokenCheck["sigma"] = null;
   const previews: ProductPreview[] = [];
   if (hist.c.length >= 721) {
@@ -121,7 +130,7 @@ export async function checkToken(mint: PublicKey): Promise<TokenCheck> {
       previews.push({ kind, k1: K1, k2: K2, premium, collateral, premiumPctOfCollateral: (premium / collateral) * 100, probPayout: q.probPayout });
     }
   }
-  const v: TokenCheck = { mint: key, coin, eligibility, lotExp, sigma, previews, asOf: hist.asOf, attribution: ATTRIBUTION };
+  const v: TokenCheck = { mint: key, coin, eligibility, lotExp, sigma, previews, pool, asOf: hist.asOf, attribution: ATTRIBUTION };
   checkCache.set(key, { at: Date.now(), v });
   return v;
 }

@@ -93,7 +93,7 @@ function LogLine({ e }: { e: Record<string, any> }) {
   const t = String(e.t ?? "").slice(5, 16).replace("T", " ");
   const sig = e.sig as string | undefined;
   let what = String(e.action);
-  if (e.action === "keeper.open") what = `open #${e.epoch}: CoinGecko spot ${e.spotCoinGecko}, strike ${e.strike}${e.strike2 ? `/${e.strike2}` : ""}, σ ${e.sigma}, model ${e.modelPremium}${e.floorBinds ? `, floor ${e.floor} binds` : ""}, ask ${e.ask}`;
+  if (e.action === "keeper.open") what = `open #${e.epoch}: CoinGecko spot ${e.spotCoinGecko}, strike ${e.strike}${e.strike2 ? `/${e.strike2}` : ""}, σ ${e.sigma}, model ${e.modelPremium}${e.floorBinds ? `, floor ${e.floor} binds` : ""}, ask ${e.ask}${e.poolCapQty != null ? `, max ${e.maxQty} contracts (pool liquidity $${Number(e.poolReserveUsd).toLocaleString()} caps at ${e.poolCapQty}${e.capBinds ? ", binds" : ""})` : ""}`;
   else if (e.action === "keeper.settle") what = `settle #${e.epoch}: CoinGecko ${String(e.coingeckoHour ?? "").slice(11, 16)} UTC price ${e.price} vs strike ${e.strike} → ${e.inTheMoney ? `ITM, pays ${e.payoutPerContract}/contract` : "expired worthless"} (${e.minutesAfterExpiry} min after expiry)`;
   else if (e.action === "bot.buy") what = `bot buys ${e.qty} for ${e.premium} (simulated buyer)`;
   else if (String(e.action).endsWith(".error")) what = `${String(e.action).replace("keeper.", "").replace(".error", "")} failed, retried next tick: ${e.error}`;

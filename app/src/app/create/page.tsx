@@ -130,6 +130,13 @@ export default function Create() {
                 Thin markets are easy to move, and the settlement price comes from CoinGecko.
               </p>
             )}
+            {check.pool && eligible && (
+              <p className="mt-3 text-xs text-black/50">
+                Series size cap from DEX liquidity: each series sells at most ${Math.round(check.pool.maxNotionalUsd).toLocaleString()} of
+                notional (0.025% of ${Math.round(check.pool.countedReserveUsd).toLocaleString()} in {check.pool.countedPools} Solana pools), about {check.pool.maxContracts.toLocaleString()} contracts.
+                The protocol keeper enforces it. Source: CoinGecko on-chain API, /onchain/networks/solana/tokens/&#123;mint&#125;/pools.
+              </p>
+            )}
             {check.cached && (
               <p className="mt-3 rounded-2xl bg-amber-50 px-4 py-3 text-xs text-amber-900">
                 Cached CoinGecko snapshot from {new Date(check.asOf).toUTCString()}: this server has no CoinGecko API key. Prices are not current; the keeper always uses live data.
