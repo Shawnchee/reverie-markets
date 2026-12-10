@@ -53,7 +53,8 @@ put in 10 USDC and withdrew 9.955572. Every epoch's transactions are listed in `
 - **Off chain:** the keeper runs a vault only if all of these hold:
   - CoinGecko's lookup of the mint matches the coin id stored in the vault
   - the contract size suits the token's price
-  - the token passes the eligibility policy: market cap ≥ $10M, 24h volume ≥ $1M, and ≥ 30 days of hourly history
+  - the token passes the eligibility policy: market cap ≥ $10M, 24h volume ≥ $1M, ≥ 30 days of hourly history, and ≥ $250k of Solana DEX pool liquidity (USDC/USDT/SOL pools, both sides, from CoinGecko's on-chain API)
+  - each series is capped at 0.025% of that pool liquidity in notional, so a vault never sells more than the token's market can absorb
 
   These are our policy choices, set in `packages/core/src/vaults.ts`. The keeper serves at most 10 vaults.
 - **Never the creator as keeper.** If creators ran their own vaults, a creator could buy options
@@ -69,6 +70,7 @@ CoinGecko is the only price source.
 | Spot price at open (refused if more than 5 minutes old) | `/simple/price` |
 | Realised volatility (σ = max(RV7, RV30), Black-Scholes) | `/coins/{id}/market_chart/range` hourly |
 | Settlement: the hourly price at expiry | `/coins/{id}/market_chart/range` hourly |
+| DEX pool liquidity: eligibility and each series' size cap | `/onchain/networks/solana/tokens/{mint}/pools` |
 | Token screener and backtests | coin, tickers, on-chain endpoints (`packages/core/src/coingecko`) |
 
 The program stores each vault's coin id and the expiry hour, so anyone can re-fetch the same
