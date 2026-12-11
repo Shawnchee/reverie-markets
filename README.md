@@ -15,6 +15,15 @@ Our backtest shows when it does worse than the limit order (see the vault page a
 > Buyers on devnet are our own bot, labelled **simulated buyer**. No yield figure here comes from
 > devnet premiums. Data by CoinGecko API.
 
+## Screenshots
+
+| | |
+|---|---|
+| ![Home](docs/screenshots/home.png) | ![Create: CoinGecko checks for JUP](docs/screenshots/create-checks.png) |
+| Home: what Reverie is | `/create`: CoinGecko checks a mint live, each value next to its threshold |
+| ![Vault page with CoinGecko price chart](docs/screenshots/vault-chart.png) | ![Vault vs limit order backtest](docs/screenshots/vault-vs-limit.png) |
+| A vault page: CoinGecko hourly price, strikes and settlements | The vault vs limit order backtest on 31 days of CoinGecko hourly candles |
+
 ## How it works
 
 ```
@@ -62,7 +71,7 @@ put in 10 USDC and withdrew 9.955572. Every epoch's transactions are listed in `
 - **Never the creator as keeper.** If creators ran their own vaults, a creator could buy options
   and post a fake settlement price.
 
-## CoinGecko's role
+## How CoinGecko API is used
 
 CoinGecko is the only price source.
 
@@ -78,6 +87,19 @@ CoinGecko is the only price source.
 The program stores each vault's coin id and the expiry hour, so anyone can re-fetch the same
 CoinGecko point and check what the keeper posted. CoinGecko's hourly point has appeared about 32
 minutes after the hour, so the keeper retries settle every minute.
+
+## How Solana is used
+
+- **Anchor program** `4qM52KdJ7AamDSfwAcYsjJqF6fguizDFJvxENdxGAUU4` on devnet. Every vault is a PDA keyed by
+  mint, product and nonce. The program holds USDC deposits and shares, option series, buyer escrow and
+  settlement payouts, and enforces the bounds listed above.
+- **Jupiter Lend by CPI.** Idle USDC and premiums are supplied to Jupiter Lend, so deposits earn interest
+  the whole time.
+- **Wallets.** In the app, a user connects a Solana wallet (for example Phantom on devnet) and signs one
+  transaction to create a vault and one to deposit.
+- **SDK.** `@reverie/sdk` builds the same instructions for any app; the caller signs.
+- **On-chain record.** Every keeper open and settle is a transaction, linked from the vault page and listed
+  in `data/keeper-log.jsonl`.
 
 ## Trust assumptions and limits (read these)
 
