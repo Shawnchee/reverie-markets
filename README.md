@@ -9,6 +9,8 @@ priced from CoinGecko data. It's an alternative to a resting limit order: a limi
 can earn premium, but pays out in cash when the price ends below the strike and never buys the token.
 Our backtest shows when it does worse than the limit order (see the vault page and `docs/PUT-VS-LIMIT.md`).
 
+**Demo video (2:54):** https://youtu.be/4wRKKzyC8p4
+
 > Devnet only. A hackathon build for *Long Tail: a CoinGecko API Hackathon on Solana*.
 > Buyers on devnet are our own bot, labelled **simulated buyer**. No yield figure here comes from
 > devnet premiums. Data by CoinGecko API.
